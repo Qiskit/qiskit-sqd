@@ -61,7 +61,7 @@ nbtest = [
     "nbmake>=1.5.0",
 ]
 style = [
-    "ruff==0.17.3",
+    "ruff==0.17.6",
     "nbqa>=1.8.5",
 ]
 lint = [
