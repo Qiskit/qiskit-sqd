@@ -27,18 +27,10 @@ processes through a collective that every process reaches on every path.
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
-import sys
-import textwrap
-
 import numpy as np
 import pytest
-from qiskit_addon_sqd.fermion import (
-    diagonalize_fermionic_hamiltonian,
-)
-from qiskit_addon_sqd.processes import is_control_process, process_count
+from qiskit_addon_sqd.fermion import StandardPolicy, diagonalize_fermionic_hamiltonian
+from qiskit_addon_sqd.processes import process_count
 
 # `tox -e mpi` selects this file with `-m mpi`; nothing else runs it. The marker alone
 # would not keep it out of `tox -e py`, where an unknown marker is not a skip and every
@@ -146,87 +138,57 @@ def test_a_failed_call_does_not_desync_the_next_one():
     assert len(set(energies)) == 1, f"processes disagreed on the energy: {energies}"
 
 
-def test_an_exception_that_cannot_be_sent_aborts_the_job(tmp_path):
-    """An exception the other processes cannot be given must abort, not strand them.
+class UnpicklableError(Exception):
+    """Fails ``pickle.dumps``: it holds a lambda."""
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.callback = lambda: None
+
+
+class UnreconstructableError(Exception):
+    """Pickles, but fails ``pickle.loads``: ``__init__`` takes two arguments, ``args`` holds one."""
+
+    def __init__(self, stage, detail):
+        super().__init__(f"{stage}: {detail}")
+        self.stage, self.detail = stage, detail
+
+
+class _FailingPolicy(StandardPolicy):
+    def __init__(self, make_error):
+        super().__init__(carryover_threshold=1e-4)
+        self._make_error = make_error
+
+    def refine(self, results, round_index):
+        raise self._make_error()
+
+
+@pytest.mark.parametrize(
+    "make_error",
+    [
+        lambda: UnpicklableError("refine: deliberate failure"),
+        lambda: UnreconstructableError("refine", "deliberate failure"),
+    ],
+    ids=["pickle-fails", "unpickle-fails"],
+)
+def test_an_exception_that_cannot_be_sent_is_replaced_on_every_process(make_error):
+    """An exception pickle cannot round-trip must become one RuntimeError everywhere.
 
     ``SubspacePolicy`` is user code and runs on the control process alone, so the same
-    asymmetry applies to anything it raises.  The exception class here is one ``pickle``
-    cannot reconstruct -- its ``__init__`` takes two arguments while ``args`` holds one
-    -- which is the case a fix that merely broadcast the exception would get wrong,
-    raising the original on the control process and a pickle error on the others.
-
-    Runs in a nested launcher rather than in this job, because the behavior under test
-    is ``MPI_Abort``: asserting on it here would kill the process running the assertion
-    and take the rest of the suite with it.  Only the control process launches the
-    child, so the ranks of this job stay in step; the others wait at the ``allgather``
-    below, which doubles as the barrier that keeps them from racing ahead.
+    asymmetry applies to anything it raises.  If pickling fails, ``comm.bcast`` raises
+    on the control process before any MPI call and the others hang; if unpickling fails,
+    every process raises a pickle error that has lost the original message.  Both must
+    instead raise a RuntimeError naming the original type and carrying its message.
     """
-    script = tmp_path / "aborts.py"
-    script.write_text(
-        textwrap.dedent(
-            """
-            import numpy as np
-            from qiskit_addon_sqd.fermion import (
-                StandardPolicy,
-                diagonalize_fermionic_hamiltonian,
-            )
+    problem = _tiny_problem(valid=True)
+    problem["policy"] = _FailingPolicy(make_error)
+    outcome = _record(lambda: diagonalize_fermionic_hamiltonian(**problem))
+    outcomes = _gather_outcomes(outcome)
 
-            class UnreconstructableError(Exception):
-                def __init__(self, stage, detail):
-                    super().__init__(f"{stage}: {detail}")
-                    self.stage, self.detail = stage, detail
-
-            class FailingPolicy(StandardPolicy):
-                def refine(self, results, round_index):
-                    raise UnreconstructableError("refine", "deliberate failure")
-
-            norb, nelec = 4, (2, 2)
-            diagonalize_fermionic_hamiltonian(
-                np.eye(norb),
-                np.zeros((norb,) * 4),
-                np.tile([0, 0, 1, 1, 0, 0, 1, 1], (10, 1)).astype(bool),
-                samples_per_batch=4,
-                norb=norb,
-                nelec=nelec,
-                max_iterations=1,
-                policy=FailingPolicy(),
-            )
-            """
-        )
-    )
-
-    outcome = None
-    if is_control_process():
-        launcher = shutil.which("mpirun") or shutil.which("mpiexec")
-        if launcher is None:
-            outcome = "skip: no mpirun or mpiexec on PATH"
-        else:
-            # Strip this job's launcher variables, or the nested mpirun inherits them
-            # and refuses to start its own.
-            env = {
-                k: v
-                for k, v in os.environ.items()
-                if not k.startswith(("OMPI_", "PMI_", "PMIX_", "MPI_LOCAL"))
-            }
-            completed = subprocess.run(
-                [launcher, "-n", "2", sys.executable, str(script)],
-                capture_output=True,
-                text=True,
-                timeout=300,
-                env=env,
-                check=False,
-            )
-            if completed.returncode == 0:
-                outcome = f"the job exited 0 instead of aborting; stderr={completed.stderr[-2000:]}"
-            elif "refine: deliberate failure" not in completed.stderr:
-                outcome = (
-                    "aborted without reporting the original exception; "
-                    f"stderr={completed.stderr[-2000:]}"
-                )
-
-    # Every process reaches this, so the ranks stay in step whatever the control
-    # process found.
-    outcome = _gather_outcomes(outcome)[0]
-    if isinstance(outcome, str) and outcome.startswith("skip:"):
-        pytest.skip(outcome[len("skip:") :].strip())
-    assert outcome is None, outcome
+    names = {name for name, _ in outcomes}
+    assert names == {"RuntimeError"}, f"expected RuntimeError on every process: {outcomes}"
+    messages = {message for _, message in outcomes}
+    assert len(messages) == 1, f"processes disagreed on the message: {outcomes}"
+    message = messages.pop()
+    assert type(make_error()).__qualname__ in message
+    assert "refine: deliberate failure" in message

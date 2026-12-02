@@ -753,11 +753,9 @@ def diagonalize_fermionic_hamiltonian(
 
     # Reject a bit array with no usable samples here, on every process, rather than
     # inside the loop on the control process alone. The check depends only on the
-    # arguments, which every process has, so raising it natively gives every process
-    # the same exception with its own traceback -- and keeps `except ValueError` behaving
-    # as it does serially, which a broadcast of the exception cannot guarantee. Only the
-    # first iteration postselects; later ones recover from occupancies and can draw on
-    # samples this check would reject.
+    # arguments, so every process raises it natively, with its own traceback, as it
+    # would serially. Only the first iteration postselects; later ones recover from
+    # occupancies and can draw on samples this check would reject.
     if initial_occupancies is None:
         postselected, _ = postselect_by_hamming_right_and_left(
             raw_bitstrings,
@@ -782,35 +780,16 @@ def diagonalize_fermionic_hamiltonian(
         # constraints on their shape. The policy has no distributed implementation, so
         # only the control process runs it; the result reaches all ranks for the MPI
         # collective operations in sci_solver.
-        #
-        # The loop-varying values are bound as defaults rather than captured, so that
-        # the body cannot read a later iteration's value.
-        def _prepare_subspaces(
-            current_occupancies: tuple[np.ndarray, np.ndarray] | None = current_occupancies,
-            carryover_strings_a: np.ndarray = carryover_strings_a,
-            carryover_strings_b: np.ndarray = carryover_strings_b,
-            iteration: int = iteration,
-        ) -> list[tuple[np.ndarray, np.ndarray]]:
-            bitstrings, probs = _recover_or_postselect(config, current_occupancies)
-            request = SubspaceRequest(
-                bitstrings=bitstrings,
-                probabilities=probs,
-                carryover_strings_a=carryover_strings_a,
-                carryover_strings_b=carryover_strings_b,
-                norb=norb,
-                nelec=nelec,
-                samples_per_batch=samples_per_batch,
-                num_batches=num_batches,
-                rng=rng,
-                iteration=iteration,
-                symmetrize_spin=symmetrize_spin,
-            )
-            return [
-                _apply_shape_constraints(config, strs_a, strs_b)
-                for strs_a, strs_b in policy.prepare_subspaces(request)
-            ]
-
-        ci_strings = run_on_control_process(_prepare_subspaces)
+        ci_strings = run_on_control_process(
+            _prepare_subspaces,
+            config,
+            policy,
+            current_occupancies,
+            carryover_strings_a,
+            carryover_strings_b,
+            nelec,
+            iteration,
+        )
 
         # Run the diagonalizations, one round at a time. Every process enters this loop
         # and must agree on how many times, because sci_solver is collective. Only the
@@ -820,17 +799,7 @@ def diagonalize_fermionic_hamiltonian(
         for round_index in range(_MAX_ROUNDS):
             results = sci_solver(ci_strings, one_body_tensor, two_body_tensor, norb, nelec)
 
-            def _refine(
-                results: list[SCIResult] = results, round_index: int = round_index
-            ) -> list[tuple[np.ndarray, np.ndarray]] | None:
-                refined = policy.refine(results, round_index)
-                if refined is None:
-                    return None
-                return [
-                    _apply_shape_constraints(config, strs_a, strs_b) for strs_a, strs_b in refined
-                ]
-
-            refined = run_on_control_process(_refine)
+            refined = run_on_control_process(_refine, config, policy, results, round_index)
             if refined is None:
                 break
             ci_strings = refined
@@ -849,22 +818,15 @@ def diagonalize_fermionic_hamiltonian(
         # Process results: update best result, check convergence, compute
         # carryover. This has no distributed implementation, so only the control
         # process performs it; the resulting state reaches all ranks.
-        def _process_results(
-            results: list[SCIResult] = results,
-            best_result: SCIResult | None = best_result,
-            current_result: SCIResult | None = current_result,
-            current_occupancies: tuple[np.ndarray, np.ndarray] | None = current_occupancies,
-        ) -> _IterationState:
-            return _process_sci_results(
-                config,
-                policy,
-                results,
-                best_result,
-                current_result,
-                current_occupancies,
-            )
-
-        state = run_on_control_process(_process_results)
+        state = run_on_control_process(
+            _process_sci_results,
+            config,
+            policy,
+            results,
+            best_result,
+            current_result,
+            current_occupancies,
+        )
 
         best_result = state.best_result
         if state.converged:
@@ -885,6 +847,49 @@ def _unique_with_order_preserved(vals: np.ndarray) -> np.ndarray:
     return vals[indices]
 
 
+def _prepare_subspaces(
+    config: _LoopConfig,
+    policy: SubspacePolicy,
+    current_occupancies: tuple[np.ndarray, np.ndarray] | None,
+    carryover_strings_a: np.ndarray,
+    carryover_strings_b: np.ndarray,
+    nelec: tuple[int, int],
+    iteration: int,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Ask the policy for an iteration's subspaces, with the caller's shape constraints."""
+    bitstrings, probs = _recover_or_postselect(config, current_occupancies)
+    request = SubspaceRequest(
+        bitstrings=bitstrings,
+        probabilities=probs,
+        carryover_strings_a=carryover_strings_a,
+        carryover_strings_b=carryover_strings_b,
+        norb=config.norb,
+        nelec=nelec,
+        samples_per_batch=config.samples_per_batch,
+        num_batches=config.num_batches,
+        rng=config.rng,
+        iteration=iteration,
+        symmetrize_spin=config.symmetrize_spin,
+    )
+    return [
+        _apply_shape_constraints(config, strs_a, strs_b)
+        for strs_a, strs_b in policy.prepare_subspaces(request)
+    ]
+
+
+def _refine(
+    config: _LoopConfig,
+    policy: SubspacePolicy,
+    results: list[SCIResult],
+    round_index: int,
+) -> list[tuple[np.ndarray, np.ndarray]] | None:
+    """Ask the policy for another round's subspaces, or None to stop."""
+    refined = policy.refine(results, round_index)
+    if refined is None:
+        return None
+    return [_apply_shape_constraints(config, strs_a, strs_b) for strs_a, strs_b in refined]
+
+
 def _recover_or_postselect(
     config: _LoopConfig,
     current_occupancies: tuple[np.ndarray, np.ndarray] | None,
@@ -903,12 +908,8 @@ def _recover_or_postselect(
             hamming_right=config.n_alpha,
             hamming_left=config.n_beta,
         )
-        if not bitstrings.size:
-            raise ValueError(
-                "The input bit array did not contain any valid bitstrings. "
-                "Either pass a bit array that contains at least one valid bitstring "
-                "(with the correct right and left Hamming weights), or specify a value for initial_occupancies."
-            )
+        # Never empty: diagonalize_fermionic_hamiltonian rejects that case up front,
+        # and current_occupancies is set by every iteration after the first.
     else:
         # If we do have average orbital occupancy information, use it to refine the
         # full set of noisy configurations

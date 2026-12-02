@@ -24,10 +24,8 @@ from __future__ import annotations
 
 import os
 import pickle
-import sys
-import traceback
 from dataclasses import dataclass
-from typing import Any, Callable, TypeVar, cast
+from typing import Any, Callable, ParamSpec, TypeVar, cast
 
 
 @dataclass(frozen=True)
@@ -137,15 +135,16 @@ def broadcast(obj: Any, root: int = 0) -> Any:
     return comm.bcast(obj, root=root)
 
 
+_P = ParamSpec("_P")
 _T = TypeVar("_T")
 
 
-def run_on_control_process(func: Callable[[], _T]) -> _T:
+def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs) -> _T:
     """Run a computation on the control process and give every process its outcome.
 
-    Calls ``func`` on the control process only and broadcasts its return value to
-    every process.  If ``func`` raises, the exception is re-raised on every process
-    rather than on the control process alone.
+    Calls ``func(*args, **kwargs)`` on the control process only and broadcasts its
+    return value to every process.  If ``func`` raises, the exception is re-raised on
+    every process rather than on the control process alone.
 
     Use this for any step that has no distributed implementation.  Calling ``func``
     under :func:`is_control_process` and broadcasting the result directly leaves the
@@ -153,24 +152,29 @@ def run_on_control_process(func: Callable[[], _T]) -> _T:
     reaches, and MPI matches broadcasts by program order rather than by call site, so
     whichever broadcast the control process issues next is the one they receive.
 
-    An exception that cannot be sent to the other processes aborts the job instead.
-    See :func:`_prepare_failure` for why, and for what that costs.
+    An exception that ``pickle`` cannot round-trip is replaced by a
+    :class:`RuntimeError` carrying its type and message, raised on every process.  On
+    the control process the original is chained onto it.
 
     Every process must call this, since it contains a collective operation.  It is the
     calling process's rank, not any argument, that decides whether ``func`` runs here.
 
     Args:
-        func: Callable taking no arguments.  Run on the control process only, so it may
-            close over values that only that process has.
+        func: The computation.  Run on the control process only, so it and its
+            arguments may depend on values that only that process has.
+        args: Positional arguments for ``func``.
+        kwargs: Keyword arguments for ``func``.
 
     Returns:
         Whatever ``func`` returned, on every process.
 
     Raises:
         BaseException: Whatever ``func`` raised, on every process.
+        RuntimeError: In place of an exception from ``func`` that ``pickle`` cannot
+            round-trip.
     """
     if not is_mpi_execution():
-        return func()
+        return func(*args, **kwargs)
 
     # One broadcast, reached by every process on every path. Writing the root and
     # non-root sides as separate calls in separate branches is what made the bug this
@@ -179,75 +183,54 @@ def run_on_control_process(func: Callable[[], _T]) -> _T:
     original: BaseException | None = None
     if is_control_process():
         try:
-            outcome = (True, func())
+            outcome = (True, func(*args, **kwargs))
         except BaseException as exc:
             # Includes KeyboardInterrupt and SystemExit: under MPI, a Ctrl-C on the
             # control process must not leave the others waiting either.
             original = exc
-            outcome = (False, _prepare_failure(exc))
+            outcome = (False, _sendable(exc))
 
+    # comm.bcast unpickles on every process, the root included, so every process
+    # raises a copy of the same type, and a caller's `except` runs on all of them or
+    # none. On the control process the original is chained onto the copy, which keeps
+    # its traceback reachable. Pickle does not carry __cause__, so the other processes
+    # raise the copy alone, with the control process's message.
     ok, payload = broadcast(outcome, root=0)
     if not ok:
-        # Every process raises the same copy, so a caller's `except` runs on all of
-        # them or none. On the control process the original is chained onto it, which
-        # keeps that traceback reachable; pickle does not carry __cause__, so the other
-        # processes raise the copy alone and report the control process's text instead.
         raise payload from original
     return cast("_T", payload)
 
 
-def _prepare_failure(exc: BaseException) -> BaseException:
-    """Return the copy of ``exc`` that every process will raise, or abort the job.
+def _sendable(exc: BaseException) -> BaseException:
+    """Return ``exc`` if it survives a broadcast, or a :class:`RuntimeError` standing in for it.
 
-    Called on the control process only, and only under MPI: it reports the failure as
-    that process's and may call ``MPI_Abort``, neither of which means anything
-    elsewhere.  :func:`run_on_control_process` is the only caller, and broadcasts the
-    returned copy to the other processes.
-
-    The exception object itself is what gets sent, so that every process raises the
-    same type and a caller's ``except`` runs on all of them or none.  An exception that
-    cannot make the round trip aborts the job rather than being approximated: processes
-    raising different types would run the caller's handler on only some of them, which
-    is the failure this exists to prevent.
-
-    The returned copy is what the control process raises too, rather than its own
-    original.  A ``__reduce__`` may return a different type than it was given, so
-    raising the original there would be the same divergence by another route.  The
-    caller chains the original onto it, which keeps that traceback reachable on the
-    control process, while the other processes raise the copy on its own.
-
-    The round trip happens here, before the broadcast, because ``comm.bcast`` pickles
-    on the root before it issues any MPI call -- so letting it discover the failure
-    would strand the other processes in the very hang this avoids -- and unpickles on
-    the receivers afterwards, so a payload that pickles but will not unpickle would
-    raise a pickle error there instead of this exception.  Both directions are
-    therefore checked locally, which costs nothing on an error path.
+    ``comm.bcast`` pickles on the root before it issues any MPI call, so a failure to
+    pickle would raise on the control process alone and strand the others in the hang
+    :func:`run_on_control_process` exists to prevent.  A failure to unpickle would
+    raise on every process, but as a pickle error with no trace of ``exc``.  Both
+    directions are therefore checked here, which costs nothing on an error path.
 
     Args:
         exc: The exception the control process's computation raised.
 
     Returns:
-        A copy of ``exc`` that is known to survive a broadcast.  Carries no
-        ``__cause__``, ``__context__`` or ``__traceback__``, since ``pickle`` does not
-        preserve them.
+        ``exc`` itself, or a substitute that is known to pickle.
     """
     try:
-        payload: BaseException = pickle.loads(pickle.dumps(exc))
+        pickle.loads(pickle.dumps(exc))
     except Exception:
-        # No traceback survives MPI_Abort, so print this one while it still exists.
-        print(
-            f"qiskit-addon-sqd: process {process_index()} cannot send the following "
-            "exception to the other processes, so the job is being aborted.",
-            file=sys.stderr,
+        # Anything raised here would strand the other processes, so even the message
+        # is read defensively.
+        try:
+            message = str(exc)
+        except Exception:
+            message = "<message unavailable>"
+        exc_type = type(exc)
+        return RuntimeError(
+            f"{exc_type.__module__}.{exc_type.__qualname__} raised on the control process "
+            f"could not be sent to the other processes: {message}"
         )
-        traceback.print_exception(type(exc), exc, exc.__traceback__, file=sys.stderr)
-        sys.stderr.flush()
-        _get_comm().Abort(1)
-        raise AssertionError(  # pragma: no cover
-            "unreachable: MPI_Abort does not return"
-        ) from exc
-
-    return payload
+    return exc
 
 
 def barrier() -> None:
