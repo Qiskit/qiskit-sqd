@@ -85,7 +85,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libblas-dev liblapack-dev libopenblas-dev libopenmpi-dev openmpi-bin
+          sudo apt-get install -y --no-install-recommends libblas-dev liblapack-dev libopenblas-dev libopenmpi-dev openmpi-bin
       - name: Install OpenMP and BLAS (macOS)
         if: runner.os == 'macOS'
         shell: bash
@@ -118,8 +118,8 @@ jobs:
         shell: bash
         run: >-
           extremal-python-dependencies pin-dependencies --inplace
-          "fulqrum @ file:$(echo macos-wheels/fulqrum-*.whl)"
-          "sbd-eigensolver @ file:$(echo macos-wheels/sbd_eigensolver-*.whl)"
+          "fulqrum @ file:$PWD/$(echo macos-wheels/fulqrum-*.whl)"
+          "sbd-eigensolver @ file:$PWD/$(echo macos-wheels/sbd_eigensolver-*.whl)"
       # An exact `==` pin naming a pre-release opts that one package in, so pip
       # installs the rc wheel while every other dependency still resolves to a
       # final release. `--pre` would admit pre-releases of everything.
@@ -138,11 +138,13 @@ jobs:
       # the runner's memory.
       - name: Cap notebook memory for CI
         run: python tools/ci_cap_notebook_memory.py
+      # This is where the whole dependency graph is resolved and compiled.
+      - name: Install the tox test environment
+        shell: bash
+        run: tox -e py --notest
       - name: Show the installed qiskit
         shell: bash
-        run: |
-          tox -e py --notest
-          .tox/py/bin/python -c "import qiskit; print('qiskit', qiskit.__version__)"
+        run: .tox/py/bin/python -c "import qiskit; print('qiskit', qiskit.__version__)"
       - name: Test using tox environment
         shell: bash
         env:

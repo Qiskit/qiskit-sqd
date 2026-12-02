@@ -13,6 +13,8 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Natural Language :: English",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -27,7 +29,10 @@ requires-python = ">=3.11"
 dependencies = [
     "qiskit>=2.0, <3",
     "numpy>=2.0",
-    "pyscf>=2.9; sys_platform != 'win32'",
+    # PySCF 2.15.1 has no macOS arm64 wheel and its sdist fails to build
+    # (https://github.com/pyscf/pyscf/issues/3656)
+    "pyscf>=2.15",
+    "pyscf!=2.15.1; sys_platform == 'darwin'",
     "jaxlib>=0.4.30",
     "jax>=0.4.30",
     "scipy>=1.14.1",
@@ -35,7 +40,7 @@ dependencies = [
 
 [project.optional-dependencies]
 fulqrum = [
-    "fulqrum>=0.4.4",
+    "fulqrum>=0.5.0",
     "primme>=3.2.3",
 ]
 sbd = [
@@ -57,13 +62,13 @@ nbtest = [
     "nbmake>=1.5.0",
 ]
 style = [
-    "ruff==0.16.9",
+    "ruff==0.17.6",
     "nbqa>=1.8.5",
 ]
 lint = [
     "qiskit-addon-sqd[style]",
-    "mypy==2.3.1",
-    "pylint==4.0.9",
+    "mypy==2.4.1",
+    "pylint==4.1.4",
     "reno>=4.1",
     "toml>=0.9.6",
 ]

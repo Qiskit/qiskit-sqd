@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from qiskit.primitives import BitArray
 from qiskit_addon_sqd.counts import generate_bit_array_uniform
 from qiskit_addon_sqd.fermion import (
     SCIResult,
@@ -74,9 +75,10 @@ def test_trim_policy_partitions_its_batches():
     original = partition_subsample
 
     def spy_partition(*args, **kwargs):
-        batches = original(*args, **kwargs)
+        result = original(*args, **kwargs)
+        batches = result[0] if kwargs.get("return_probabilities") else result
         seen.extend(batches)
-        return batches
+        return result
 
     import qiskit_addon_sqd.trim as trim_module
 
@@ -98,6 +100,39 @@ def test_trim_policy_partitions_its_batches():
     assert seen, "TrimPolicy should draw its batches with partition_subsample"
     rows = [tuple(bitstring) for batch in seen for bitstring in batch]
     assert len(rows) == len(set(rows)), "the batches should share no bitstring"
+
+
+def test_both_rounds_pass_sorted_ci_strings():
+    """Each round's CI strings are sorted, including the merged subspace.
+
+    The merged subspace is assembled from the surviving batches with their order
+    preserved rather than by sorting, so the second round exercises a different path
+    into the solver than the first.
+    """
+    norb, nelec = 6, (3, 3)
+    one_body, two_body = _hubbard_integrals(norb)
+    seen: list[tuple[np.ndarray, np.ndarray]] = []
+
+    def spy(ci_strings, *args, **kwargs):
+        seen.extend(ci_strings)
+        return solve_sci_batch(ci_strings, *args, **kwargs)
+
+    _run(
+        one_body,
+        two_body,
+        policy=TrimPolicy(trim_ratio=0.5),
+        seed=31,
+        spy=spy,
+        samples_per_batch=20,
+        nelec=nelec,
+        num_batches=3,
+        max_iterations=1,
+    )
+
+    assert len(seen) > 3, "both the screening round and the merged round should be seen"
+    for strings_a, strings_b in seen:
+        np.testing.assert_array_equal(strings_a, np.sort(strings_a))
+        np.testing.assert_array_equal(strings_b, np.sort(strings_b))
 
 
 def test_screening_round_passes_every_batch_in_one_call():
@@ -351,3 +386,37 @@ def test_merged_subspace_is_spin_symmetric():
     )
 
     assert not violations, f"subspaces with unequal spin sectors: {violations}"
+
+
+def test_trim_policy_ranks_by_sample_frequency():
+    """TrimPolicy respects sample frequency when truncating to max_dim (#396)."""
+    norb, nelec = 4, (1, 1)
+    rng = np.random.default_rng(0)
+    h1 = rng.normal(size=(norb, norb))
+    h1 = h1 + h1.T
+    h2 = np.zeros((norb,) * 4)
+
+    def bs(a, b):
+        return format(b, f"0{norb}b") + format(a, f"0{norb}b")
+
+    counts = {
+        bs(0b0001, 0b0001): 9000,
+        bs(0b0010, 0b0001): 10,
+        bs(0b0010, 0b0010): 10,
+        bs(0b0010, 0b0100): 10,
+    }
+    bit_array = BitArray.from_counts(counts, num_bits=2 * norb)
+
+    result = diagonalize_fermionic_hamiltonian(
+        h1,
+        h2,
+        bit_array,
+        samples_per_batch=100,
+        norb=norb,
+        nelec=nelec,
+        max_iterations=1,
+        max_dim=(1, 3),
+        seed=0,
+        policy=TrimPolicy(),
+    )
+    assert [int(x) for x in result.sci_state.ci_strs_a] == [1]
