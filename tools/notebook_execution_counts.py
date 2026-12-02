@@ -10,7 +10,7 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-"""Check or renumber the execution counts of the guide notebooks.
+"""Check that the guide notebooks were executed in order from a fresh kernel.
 
 The docs build does not execute notebooks (``nbsphinx_execute = "never"``), so the
 hosted guides render whatever outputs are stored in the committed ``.ipynb``. A
@@ -24,25 +24,22 @@ and that empty output is correct. But a cell that *ran* always has a non-null
 ``execution_count``, whether or not it printed anything, so a notebook whose counts read
 1, 2, 3, ... from top to bottom is one that was executed in order from a fresh kernel.
 
-Consecutive counts also normalize the file. The kernel hands out one ever-increasing
-number per execution, so a notebook saved mid-session carries whatever the author's
-clicking order produced -- re-run the second of three cells and its count becomes 4, not
-2. Renumbering makes the stored counts depend only on cell order, so two people who
-executed the same notebook in different orders commit the same file.
+The kernel hands out one ever-increasing number per execution, so out-of-order counts
+mean the stored outputs came from a session that did not run top to bottom -- re-run the
+second of three cells and its count becomes 4. This script deliberately has no fix mode:
+renumbering would make such a notebook indistinguishable from a fresh-kernel run, and
+filling in a null count would mark a cell as executed when it never was.
 
 What this does not catch: outputs deleted from a notebook whose counts were left alone.
 Nothing in the stored format distinguishes that from a cell that genuinely printed
 nothing, so it needs a reader's eye on the rendered page.
 
-``--check`` reports violations and exits non-zero, for CI. Without it, the counts are
-renumbered in place.
-
 Usage (from the repo root):
 
-    python tools/notebook_execution_counts.py --check [PATH ...]
     python tools/notebook_execution_counts.py [PATH ...]
 
-With no PATH, every notebook under ``docs/`` is processed.
+With no PATH, every notebook under ``docs/`` is checked. Exits non-zero if any notebook
+is not numbered consecutively.
 """
 
 from __future__ import annotations
@@ -61,28 +58,9 @@ warnings.filterwarnings("ignore", category=nbformat.warnings.MissingIDFieldWarni
 DEFAULT_ROOT = "docs"
 
 
-def _code_cells(notebook: nbformat.NotebookNode) -> list[nbformat.NotebookNode]:
-    return [cell for cell in notebook.cells if cell.cell_type == "code"]
-
-
-def _renumber(notebook: nbformat.NotebookNode) -> int:
-    """Renumber code cells consecutively from 1. Return the number of cells changed."""
-    changed = 0
-    for number, cell in enumerate(_code_cells(notebook), start=1):
-        if cell.execution_count != number:
-            cell.execution_count = number
-            changed += 1
-        # An execute_result output carries its own copy of the count, which Jupyter
-        # renders in the output prompt. Leaving it stale would contradict the cell.
-        for output in cell.outputs:
-            if "execution_count" in output:
-                output["execution_count"] = number
-    return changed
-
-
 def _describe(notebook: nbformat.NotebookNode) -> str | None:
     """Return a complaint about this notebook's execution counts, or None if it is fine."""
-    counts = [cell.execution_count for cell in _code_cells(notebook)]
+    counts = [cell.execution_count for cell in notebook.cells if cell.cell_type == "code"]
     expected = list(range(1, len(counts) + 1))
     if counts == expected:
         return None
@@ -98,17 +76,12 @@ def _describe(notebook: nbformat.NotebookNode) -> str | None:
 
 
 def main() -> int:
-    """Check or renumber notebook execution counts; return a process exit status."""
+    """Check notebook execution counts; return a process exit status."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "paths",
         nargs="*",
-        help=f"Notebooks or directories to process (default: {DEFAULT_ROOT}/).",
-    )
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Report notebooks whose counts are not consecutive and exit non-zero.",
+        help=f"Notebooks or directories to check (default: {DEFAULT_ROOT}/).",
     )
     args = parser.parse_args()
 
@@ -124,35 +97,21 @@ def main() -> int:
         return 1
 
     bad = []
-    renumbered = []
     for path in notebooks:
-        notebook = nbformat.read(str(path), as_version=4)
-        if args.check:
-            complaint = _describe(notebook)
-            if complaint is not None:
-                bad.append((path, complaint))
-            continue
-        if _renumber(notebook):
-            nbformat.write(notebook, str(path))
-            renumbered.append(path)
+        complaint = _describe(nbformat.read(str(path), as_version=4))
+        if complaint is not None:
+            bad.append((path, complaint))
 
-    if args.check:
-        for path, complaint in bad:
-            print(f"ERROR: {path}: {complaint}", file=sys.stderr)
-        if bad:
-            print(
-                f"\n{len(bad)} of {len(notebooks)} notebook(s) are not numbered consecutively. "
-                "Re-execute from a fresh kernel, or run "
-                "`python tools/notebook_execution_counts.py` to renumber.",
-                file=sys.stderr,
-            )
-            return 1
-        print(f"OK: {len(notebooks)} notebook(s) numbered consecutively.")
-        return 0
-
-    for path in renumbered:
-        print(f"renumbered {path}")
-    print(f"{len(renumbered)} of {len(notebooks)} notebook(s) renumbered.")
+    for path, complaint in bad:
+        print(f"ERROR: {path}: {complaint}", file=sys.stderr)
+    if bad:
+        print(
+            f"\n{len(bad)} of {len(notebooks)} notebook(s) are not numbered consecutively. "
+            "Restart the kernel and run all cells, then save.",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"OK: {len(notebooks)} notebook(s) numbered consecutively.")
     return 0
 
 
