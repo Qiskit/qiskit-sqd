@@ -171,8 +171,10 @@ class TestSubsampling(unittest.TestCase):
             )
             self.assertEqual(num_batches, len(batches))
             self.assertEqual(num_batches, len(batch_probs))
-            prob_map = {tuple(bs): p for bs, p in zip(self.bitstring_matrix, non_uniform_probs)}
-            for batch, probs in zip(batches, batch_probs):
+            prob_map = {
+                tuple(bs): p for bs, p in zip(self.bitstring_matrix, non_uniform_probs, strict=True)
+            }
+            for batch, probs in zip(batches, batch_probs, strict=True):
                 self.assertEqual(samples_per_batch, batch.shape[0])
                 self.assertEqual(samples_per_batch, len(probs))
                 expected = np.array([prob_map[tuple(bs)] for bs in batch])
@@ -276,8 +278,10 @@ class TestSubsampling(unittest.TestCase):
             )
             self.assertEqual(4, len(batches))
             self.assertEqual(4, len(batch_probs))
-            prob_map = {tuple(bs): p for bs, p in zip(self.bitstring_matrix, non_uniform_probs)}
-            for batch, probs in zip(batches, batch_probs):
+            prob_map = {
+                tuple(bs): p for bs, p in zip(self.bitstring_matrix, non_uniform_probs, strict=True)
+            }
+            for batch, probs in zip(batches, batch_probs, strict=True):
                 self.assertEqual(3, batch.shape[0])
                 self.assertEqual(3, len(probs))
                 expected = np.array([prob_map[tuple(bs)] for bs in batch])

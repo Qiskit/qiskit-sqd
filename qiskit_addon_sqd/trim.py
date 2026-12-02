@@ -250,5 +250,5 @@ class TrimPolicy:
                 probabilities=probs,
                 symmetrize_spin=request.symmetrize_spin,
             )
-            for batch, probs in zip(batches, batch_probabilities)
+            for batch, probs in zip(batches, batch_probabilities, strict=True)
         ]
