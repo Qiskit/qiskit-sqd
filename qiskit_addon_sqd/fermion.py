@@ -679,14 +679,13 @@ def diagonalize_fermionic_hamiltonian(
         ``sci_solver`` in use. This function imposes no ceiling of its own, since it
         handles the CI strings at any width.
 
-        Solvers reach their limits differently, and the default one is not the clean
-        case. PySCF carries CI strings in signed 64-bit integers, so a string with bit
-        63 set raises :exc:`OverflowError`. What binds is the highest occupied orbital
-        index, not the number of orbitals: a wide system whose electrons all sit below
-        orbital 63 diagonalizes normally. Exactly 64 orbitals fails earlier and for an
-        unrelated reason, with a :exc:`TypeError` from a dtype promotion inside PySCF.
-        Other solvers abort the process, and others have no hard limit but fall back to
-        a slower path, where the only symptom is that the run slows down.
+        The default solver uses PySCF, which stores each CI string in a signed 64-bit
+        integer. It raises :exc:`OverflowError` if any CI string occupies orbital index
+        63 or higher. Wider systems work as long as those orbitals stay empty, except
+        at exactly 64 orbitals, which raises :exc:`TypeError` even then.
+
+        Other solvers fail differently. Some abort the process. Others have no hard
+        limit, but switch to a slower code path past some width.
 
         A ceiling may sit in a solver's Python layer or in the engine behind it, and
         an engine's is often a compile-time constant that differs between builds. For
@@ -1312,10 +1311,10 @@ def solve_sci_batch(
             energy rather than an error.
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
-        norb: The number of spatial orbitals. PySCF carries CI strings in signed
-            64-bit integers, so a string with bit 63 set raises :exc:`OverflowError`,
-            and exactly 64 orbitals raises :exc:`TypeError`. Systems that occupy
-            orbital 63 or above need a different solver.
+        norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
+            integers. It raises :exc:`OverflowError` if any CI string occupies orbital
+            index 63 or higher. At exactly 64 orbitals, it raises :exc:`TypeError` even
+            if orbital 63 is empty.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
@@ -1359,10 +1358,10 @@ def solve_sci(
             error.
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
-        norb: The number of spatial orbitals. PySCF carries CI strings in signed
-            64-bit integers, so a string with bit 63 set raises :exc:`OverflowError`,
-            and exactly 64 orbitals raises :exc:`TypeError`. Systems that occupy
-            orbital 63 or above need a different solver.
+        norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
+            integers. It raises :exc:`OverflowError` if any CI string occupies orbital
+            index 63 or higher. At exactly 64 orbitals, it raises :exc:`TypeError` even
+            if orbital 63 is empty.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
