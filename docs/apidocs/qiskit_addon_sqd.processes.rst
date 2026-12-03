@@ -14,4 +14,5 @@ Processes (:mod:`qiskit_addon_sqd.processes`)
 .. autofunction:: process_count
 .. autofunction:: is_control_process
 .. autofunction:: broadcast
+.. autofunction:: run_on_control_process
 .. autofunction:: barrier

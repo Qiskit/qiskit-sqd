@@ -1,4 +1,9 @@
 ---
+features:
+  - |
+    Added :func:`~qiskit_addon_sqd.processes.run_on_control_process`, which runs a
+    computation on the control process and gives every process its return value, or
+    raises the exception it raised on every process.  Every process must call it.
 fixes:
   - |
     Under MPI, an exception raised by a step of
