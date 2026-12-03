@@ -180,14 +180,14 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
     # non-root sides as separate calls in separate branches is what made the bug this
     # function prevents possible, so the outcome is assembled first and sent once.
     outcome: tuple[bool, Any] = (True, None)
-    original: BaseException | None = None
+    cause: BaseException | None = None
     if is_control_process():
         try:
             outcome = (True, func(*args, **kwargs))
         except BaseException as exc:
             # Includes KeyboardInterrupt and SystemExit: under MPI, a Ctrl-C on the
             # control process must not leave the others waiting either.
-            original = exc
+            cause = exc
             outcome = (False, _sendable(exc))
 
     # comm.bcast unpickles on every process, the root included, so every process
@@ -197,7 +197,7 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
     # raise the copy alone, with the control process's message.
     ok, payload = broadcast(outcome, root=0)
     if not ok:
-        raise payload from original
+        raise payload from cause
     return cast("_T", payload)
 
 
