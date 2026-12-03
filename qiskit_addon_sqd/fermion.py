@@ -754,8 +754,9 @@ def diagonalize_fermionic_hamiltonian(
     # Reject a bit array with no usable samples here, on every process, rather than
     # inside the loop on the control process alone. The check depends only on the
     # arguments, so every process raises it natively, with its own traceback, as it
-    # would serially. Only the first iteration postselects; later ones recover from
-    # occupancies and can draw on samples this check would reject.
+    # would serially. Given initial_occupancies, even the first iteration recovers
+    # configurations, which corrects every sample to the target Hamming weights, so
+    # there is nothing to check.
     if initial_occupancies is None:
         postselected, _ = postselect_by_hamming_right_and_left(
             raw_bitstrings,
