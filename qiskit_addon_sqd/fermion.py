@@ -680,12 +680,7 @@ def diagonalize_fermionic_hamiltonian(
         handles the CI strings at any width.
 
         The default solver uses PySCF, which stores each CI string in a signed 64-bit
-        integer. It raises :exc:`OverflowError` if any CI string occupies orbital index
-        63 or higher. Wider systems work as long as those orbitals stay empty, except
-        at exactly 64 orbitals, which raises :exc:`TypeError` even then.
-
-        Other solvers fail differently. Some abort the process. Others have no hard
-        limit, but switch to a slower code path past some width.
+        integer. It therefore supports at most 63 spatial orbitals.
 
         A ceiling may sit in a solver's Python layer or in the engine behind it, and
         an engine's is often a compile-time constant that differs between builds. For
@@ -1312,9 +1307,7 @@ def solve_sci_batch(
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
         norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
-            integers. It raises :exc:`OverflowError` if any CI string occupies orbital
-            index 63 or higher. At exactly 64 orbitals, it raises :exc:`TypeError` even
-            if orbital 63 is empty.
+            integers, so at most 63 spatial orbitals are supported.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
@@ -1359,9 +1352,7 @@ def solve_sci(
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
         norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
-            integers. It raises :exc:`OverflowError` if any CI string occupies orbital
-            index 63 or higher. At exactly 64 orbitals, it raises :exc:`TypeError` even
-            if orbital 63 is empty.
+            integers, so at most 63 spatial orbitals are supported.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
