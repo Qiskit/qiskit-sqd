@@ -2,7 +2,7 @@
 <div align="left">
 
   [![Release](https://img.shields.io/pypi/v/qiskit-addon-sqd.svg?label=Release)](https://github.com/Qiskit/qiskit-addon-sqd/releases)
-  ![Platform](https://img.shields.io/badge/%F0%9F%92%BB_Platform-Linux%20%7C%20macOS-blue)
+  ![Platform](https://img.shields.io/badge/%F0%9F%92%BB_Platform-Linux%20%7C%20macOS%20%7C%20Windows-blue)
   [![Python](https://img.shields.io/pypi/pyversions/qiskit-addon-sqd?label=Python&logo=python)](https://www.python.org/)
   [![Qiskit](https://img.shields.io/badge/Qiskit%20-%20%3E%3D1.2%20-%20%236133BD?logo=Qiskit)](https://github.com/Qiskit/qiskit)
 <br />
@@ -10,6 +10,7 @@
   [![License](https://img.shields.io/github/license/Qiskit/qiskit-addon-sqd?label=License)](LICENSE.txt)
   [![Downloads](https://img.shields.io/pypi/dm/qiskit-addon-sqd.svg?label=Downloads)](https://pypi.org/project/qiskit-addon-sqd/)
   [![Tests](https://github.com/Qiskit/qiskit-addon-sqd/actions/workflows/test_latest_versions.yml/badge.svg)](https://github.com/Qiskit/qiskit-addon-sqd/actions/workflows/test_latest_versions.yml)
+  [![Coverage](https://coveralls.io/repos/github/Qiskit/qiskit-addon-sqd/badge.svg?branch=main)](https://coveralls.io/github/Qiskit/qiskit-addon-sqd?branch=main)
 
 # Sample-based quantum diagonalization (SQD)
 
@@ -23,7 +24,7 @@ SQD-based workflows involve first preparing one or more quantum states on a quan
 
   2. A set of Krylov basis states prepared over increasing time intervals. Assuming a good initial state and sparsity of the ground state, this approach is proven to converge efficiently. As one needs to prepare Trotterized time evolution circuits on a quantum device, this approach is best for applications to lattice models [[2]](#references) instead of complex many-body Hamiltonians like those for quantum chemistry. For an example of this approach applied to Fermionic lattice Hamiltonians, see the [tutorial for approximating the ground state energy of a simplified single-impurity Anderson model](https://quantum.cloud.ibm.com/docs/tutorials/sample-based-krylov-quantum-diagonalization).
   
-  3. A set of Kyrlov basis states implemented with qDRIFT randomized compilation of the time evolution operator. This approach yields shorter-depth circuits compared to Trotter-based decompositions of the time evolution and so can be used for quantum chemistry Hamiltonians. This technique has been applied to the ground state energy of polycyclic aromatic hydrocarbons [[6]](#references).
+  3. A set of Krylov basis states implemented with qDRIFT randomized compilation of the time evolution operator. This approach yields shorter-depth circuits compared to Trotter-based decompositions of the time evolution and so can be used for quantum chemistry Hamiltonians. This technique has been applied to the ground state energy of polycyclic aromatic hydrocarbons [[6]](#references).
 
 ----------------------------------------------------------------------------------------------------
 
@@ -47,7 +48,7 @@ For more installation information refer to these [installation instructions](doc
 
 ### Getting started
 
-A simple guide to help you get started quickly with this package is available [here][docs/guides/quickstart.ipynb).
+A simple guide to help you get started quickly with this package is available [here](docs/guides/quickstart.ipynb).
 
 ----------------------------------------------------------------------------------------------------
 
@@ -81,13 +82,19 @@ The [`qiskit_addon_sqd.fermion.solve_fermion()`](qiskit_addon_sqd/fermion.py) fu
 
 The choice of the subspace dimension affects the accuracy and runtime of the eigenstate solver. The larger the subspace the more accurate the calculation, at the cost of increasing the runtime and memory requirements. The optimal subspace size for a given system is not known, thus a convergence study with the subspace dimension may be performed as described in this [example](docs/guides/choose_subspace_dimension.ipynb).
 
-#### The subspace dimension is set indirectly
+#### Bounding the subspace dimension
 
-In this package, the user controls the number of bitstrings (see the `samples_per_batch` argument in [`qiskit_addon_sqd.subsampling.postselect_and_subsample()`](qiskit_addon_sqd/subsampling.py)) contained in each subspace. The value of this argument sets an upper bound to the subspace dimension in the case of quantum chemistry applications. See this [example](docs/guides/select_open_closed_shell.ipynb) for more details.
+The `samples_per_batch` argument of [`qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian()`](qiskit_addon_sqd/fermion.py) sets the number of bitstrings contained in each batch, and thereby controls the subspace dimension indirectly: in the case of quantum chemistry applications, its value sets an upper bound to the subspace dimension. The dimension that actually results depends on how many of the sampled bitstrings are distinct, and it grows over the course of the self-consistent configuration recovery iterations, so it is not known in advance. See this [example](docs/guides/select_open_closed_shell.ipynb) for more details.
+
+The `max_dim` argument of the same function bounds the dimension directly, by limiting the number of CI strings retained in each spin sector. Since the subspace is spanned by the Cartesian product of the two spin sectors, `max_dim=d` caps the subspace dimension at `d**2`, while a tuple `max_dim=(d_a, d_b)` limits the spin-alpha and spin-beta sectors separately, capping the subspace dimension at `d_a * d_b` (with `symmetrize_spin=True`, the two limits must be equal). When a batch yields more CI strings than the limit allows, the strings requested through `include_configurations` and those carried over from the previous iteration are retained preferentially, and the remaining slots are filled with the most frequently sampled strings. Because it caps the size of the largest diagonalization that the eigenstate solver will be asked to perform, `max_dim` is a convenient way to keep the solver within a runtime and memory budget. See this [example](docs/guides/choose_subspace_dimension.ipynb) for more details.
 
 #### Solvers
 
 This package contains the functionality for the classical processing of user-provided samples. It can target Hamiltonians expressed as linear combinations of Pauli operators or second-quantized Fermionic operators. The projection and diagonalization steps are performed by a classical solver. We provide here two generic solvers, one for Fermionic systems and another for qubit systems. Other solvers that might be more efficient for specific systems can be interfaced by the users.
+
+#### Trim SQD
+
+Standard SQD diagonalizes each subsampled batch independently and keeps the best result, so the number of configurations it can consider is limited to what one affordable subspace can hold. **Trim SQD** instead partitions the bitstrings into batches, performs an intermediate diagonalization of each batch, then performs a larger diagonalization using the highest-weight determinants from each partition.  This method is based on joint research from the Cleveland Clinic Foundation, RIKEN, and IBM [[7](#References)], and can be enabled by passing a `TrimPolicy` object to the `diagonalize_fermionic_hamiltonian` function.
 
 ----------------------------------------------------------------------------------------------------
 
@@ -104,6 +111,19 @@ By participating, you are expected to uphold Qiskit's [code of conduct](https://
 ### Citing this package
 
 If you use this package in your research, use the [CITATION.bib](CITATION.bib) file in this project’s repository to cite the appropriate reference(s).
+
+----------------------------------------------------------------------------------------------------
+
+## Acknowledgements
+
+This package includes an optional sampling strategy within the self-consistent
+configuration recovery loop that trims determinants based on intermediate
+diagonalization results. The implementation is based on joint research from
+the Cleveland Clinic Foundation, RIKEN, and IBM. If you use this feature in
+your research, please also use the citation for the paper, which can be found
+in the `CITATION.bib` file with citation key `merz2026crossing`. An
+implementation of the full workflow from that paper is expected to be available on GitHub
+soon.
 
 ----------------------------------------------------------------------------------------------------
 
@@ -135,3 +155,5 @@ change, or deprecation will be documented in the [release notes](https://quantum
 [5] Mathias Mikkelsen, Yuya O. Nakagawa, [Quantum-selected configuration interaction with time-evolved state](https://arxiv.org/abs/2412.13839), arXiv:2412.13839 [quant-ph].
 
 [6] Samuele Piccinelli, et al., [Quantum chemistry with provable convergence via randomized sample-based Krylov quantum diagonalization](https://arxiv.org/abs/2508.02578), arXiv:2508.02578 [quant-ph].
+
+[7] Kenneth M. Merz Jr., et al., [Crossing the 12,000-atom barrier with heterogeneous quantum-classical supercomputing: quantum chemistry of protein-ligand complexes](https://arxiv.org/abs/2605.01138), arXiv:2605.01138 [quant-ph].

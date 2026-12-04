@@ -23,8 +23,10 @@ to support other collective-execution backends in the future.
 from __future__ import annotations
 
 import os
+import pickle
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ParamSpec, TypeVar, cast
 
 
 @dataclass(frozen=True)
@@ -132,6 +134,104 @@ def broadcast(obj: Any, root: int = 0) -> Any:
 
     comm = _get_comm()
     return comm.bcast(obj, root=root)
+
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs) -> _T:
+    """Run a computation on the control process and give every process its outcome.
+
+    Calls ``func(*args, **kwargs)`` on the control process only and broadcasts its
+    return value to every process.  If ``func`` raises, the exception is re-raised on
+    every process rather than on the control process alone.
+
+    Use this for any step that has no distributed implementation.  Calling ``func``
+    under :func:`is_control_process` and broadcasting the result directly leaves the
+    other processes waiting in a broadcast that a failing control process never
+    reaches, and MPI matches broadcasts by program order rather than by call site, so
+    whichever broadcast the control process issues next is the one they receive.
+
+    An exception that ``pickle`` cannot round-trip is replaced by a
+    :class:`RuntimeError` carrying its type and message, raised on every process.  On
+    the control process the original is chained onto it.
+
+    Every process must call this, since it contains a collective operation.  It is the
+    calling process's rank, not any argument, that decides whether ``func`` runs here.
+
+    Args:
+        func: The computation.  Run on the control process only, so it and its
+            arguments may depend on values that only that process has.
+        args: Positional arguments for ``func``.
+        kwargs: Keyword arguments for ``func``.
+
+    Returns:
+        Whatever ``func`` returned, on every process.
+
+    Raises:
+        BaseException: Whatever ``func`` raised, on every process.
+        RuntimeError: In place of an exception from ``func`` that ``pickle`` cannot
+            round-trip.
+    """
+    if not is_mpi_execution():
+        return func(*args, **kwargs)
+
+    # One broadcast, reached by every process on every path. Writing the root and
+    # non-root sides as separate calls in separate branches is what made the bug this
+    # function prevents possible, so the outcome is assembled first and sent once.
+    outcome: tuple[bool, Any] = (True, None)
+    cause: BaseException | None = None
+    if is_control_process():
+        try:
+            outcome = (True, func(*args, **kwargs))
+        except BaseException as exc:
+            # Includes KeyboardInterrupt and SystemExit: under MPI, a Ctrl-C on the
+            # control process must not leave the others waiting either.
+            cause = exc
+            outcome = (False, _sendable(exc))
+
+    # comm.bcast unpickles on every process, the root included, so every process
+    # raises a copy of the same type, and a caller's `except` runs on all of them or
+    # none. On the control process the original is chained onto the copy, which keeps
+    # its traceback reachable. Pickle does not carry __cause__, so the other processes
+    # raise the copy alone, with the control process's message.
+    ok, payload = broadcast(outcome, root=0)
+    if not ok:
+        raise payload from cause
+    return cast("_T", payload)
+
+
+def _sendable(exc: BaseException) -> BaseException:
+    """Return ``exc`` if it survives a broadcast, or a :class:`RuntimeError` standing in for it.
+
+    ``comm.bcast`` pickles on the root before it issues any MPI call, so a failure to
+    pickle would raise on the control process alone and strand the others in the hang
+    :func:`run_on_control_process` exists to prevent.  A failure to unpickle would
+    raise on every process, but as a pickle error with no trace of ``exc``.  Both
+    directions are therefore checked here, which costs nothing on an error path.
+
+    Args:
+        exc: The exception the control process's computation raised.
+
+    Returns:
+        ``exc`` itself, or a substitute that is known to pickle.
+    """
+    try:
+        pickle.loads(pickle.dumps(exc))
+    except Exception:
+        # Anything raised here would strand the other processes, so even the message
+        # is read defensively.
+        try:
+            message = str(exc)
+        except Exception:
+            message = "<message unavailable>"
+        exc_type = type(exc)
+        return RuntimeError(
+            f"{exc_type.__module__}.{exc_type.__qualname__} raised on the control process "
+            f"could not be sent to the other processes: {message}"
+        )
+    return exc
 
 
 def barrier() -> None:

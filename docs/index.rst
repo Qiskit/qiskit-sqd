@@ -2,17 +2,17 @@
 Sample-based quantum diagonalization (SQD)
 ##########################################
 
-This package implements sample-based quantum diagonalization (SQD) --- a technique for finding eigenvalues and eigenvectors of quantum operators, such as a quantum system Hamiltonian `[1–6] <references_>`_. It can target Hamiltonians expressed as linear combinations of Pauli operators or second-quantized Fermionic operators. SQD-based workflows can be run on current quantum computers and have been shown to scale to problem sizes beyond what was possible with variational methods --- and even beyond the reach of exact classical diagonalization methods.
+This package implements sample-based quantum diagonalization (SQD) --- a technique for finding eigenvalues and eigenvectors of quantum operators, such as a quantum system Hamiltonian `[1–6] <references_>`__. It can target Hamiltonians expressed as linear combinations of Pauli operators or second-quantized Fermionic operators. SQD-based workflows can be run on current quantum computers and have been shown to scale to problem sizes beyond what was possible with variational methods --- and even beyond the reach of exact classical diagonalization methods.
 
 SQD-based workflows involve first preparing one or more quantum states on a quantum device and sampling from them. Then, classical distributed computing is used to process those noisy samples. This processing occurs iteratively in two steps: first, a configuration recovery step corrects noisy samples using information about the input problem; second, the Hamiltonian is projected and diagonalized in the subspace spanned by those samples. These steps are repeated self-consistently until convergence. The result is an approximated lowest eigenvalue (energy) and lowest energy eigenstate of a given Hamiltonian. SQD is robust to samples corrupted by quantum noise; in fact, as long as a useful signal can be retrieved out of the quantum computer, the outcome of SQD will be insensitive to noisy bitstrings.
 
 ``qiskit-addon-sqd`` can be used to classically process samples drawn from a variety of quantum circuits in practice. For example:
 
-    1. A variational circuit ansatz with parameters chosen such that sampling the circuit produces electronic configurations on which the target wavefunction (for example, the ground state) has significant support. This is appealing for chemistry applications where Hamiltonians can have millions of interaction terms `[1] <ref1_>`_. For an example of this approach applied to chemistry using an LUCJ circuit, see the `tutorial for approximating the ground state energy of the N2 molecule <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization>`_.
+    1. A variational circuit ansatz with parameters chosen such that sampling the circuit produces electronic configurations on which the target wavefunction (for example, the ground state) has significant support. This is appealing for chemistry applications where Hamiltonians can have millions of interaction terms `[1] <references_>`__. For an example of this approach applied to chemistry using an LUCJ circuit, see the `tutorial for approximating the ground state energy of the N2 molecule <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization>`__.
 
-    2. A set of Krylov basis states are prepared over increasing time intervals. Assuming a good initial state and sparsity of the ground state, this approach is proven to converge efficiently. As one needs to prepare Trotterized time evolution circuits on a quantum device, this approach is best for applications to lattice models `[2] <ref2_>`_ instead of complex many-body Hamiltonians like those for quantum chemistry. For an example of this approach applied to Fermionic lattice Hamiltonians, see the `tutorial for approximating the ground state energy of a simplified single-impurity Anderson model <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-krylov-quantum-diagonalization>`_.
+    2. A set of Krylov basis states are prepared over increasing time intervals. Assuming a good initial state and sparsity of the ground state, this approach is proven to converge efficiently. As one needs to prepare Trotterized time evolution circuits on a quantum device, this approach is best for applications to lattice models `[2] <references_>`__ instead of complex many-body Hamiltonians like those for quantum chemistry. For an example of this approach applied to Fermionic lattice Hamiltonians, see the `tutorial for approximating the ground state energy of a simplified single-impurity Anderson model <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-krylov-quantum-diagonalization>`__.
 
-    3. A set of Krylov basis states implemented with qDRIFT randomized compilation of the time evolution operator. This approach yields shorter-depth circuits compared to Trotter-based decompositions of the time evolution and so can be used for quantum chemistry Hamiltonians. This technique has been applied to the ground state energy of polycyclic aromatic hydrocarbons `[6] <ref6_>`_.
+    3. A set of Krylov basis states implemented with qDRIFT randomized compilation of the time evolution operator. This approach yields shorter-depth circuits compared to Trotter-based decompositions of the time evolution and so can be used for quantum chemistry Hamiltonians. This technique has been applied to the ground state energy of polycyclic aromatic hydrocarbons `[6] <references_>`__.
 
 Getting started
 ---------------
@@ -51,15 +51,22 @@ Choosing subspace dimensions
 
 The choice of the subspace dimension affects the accuracy and runtime of the eigenstate solver. The larger the subspace, the more accurate the calculation, at the cost of increasing the runtime and memory requirements. The optimal subspace size of a given system is not known; thus, a convergence study with the subspace dimension can be performed, as described in this `guide <guides/choose_subspace_dimension.ipynb>`_.
 
-The subspace dimension is set indirectly
-""""""""""""""""""""""""""""""""""""""""
+Bounding the subspace dimension
+"""""""""""""""""""""""""""""""
 
-In this package, the user controls the number of bitstrings contained in each subspace with the `samples_per_batch` argument in :func:`.qiskit_addon_sqd.subsampling.postselect_and_subsample`. The value of this argument sets an upper bound to the subspace dimension in the case of quantum chemistry applications. See this `example <guides/select_open_closed_shell.ipynb>`_ for more details.
+The ``samples_per_batch`` argument of :func:`qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` sets the number of bitstrings contained in each batch, and thereby controls the subspace dimension indirectly: in the case of quantum chemistry applications, its value sets an upper bound to the subspace dimension. The dimension that actually results depends on how many of the sampled bitstrings are distinct, and it grows over the course of the self-consistent configuration recovery iterations, so it is not known in advance. See this `example <guides/select_open_closed_shell.ipynb>`_ for more details.
+
+The ``max_dim`` argument of the same function bounds the dimension directly, by limiting the number of CI strings retained in each spin sector. Since the subspace is spanned by the Cartesian product of the two spin sectors, ``max_dim=d`` caps the subspace dimension at ``d**2``, while a tuple ``max_dim=(d_a, d_b)`` limits the spin-alpha and spin-beta sectors separately, capping the subspace dimension at ``d_a * d_b`` (with ``symmetrize_spin=True``, the two limits must be equal). When a batch yields more CI strings than the limit allows, the strings requested through ``include_configurations`` and those carried over from the previous iteration are retained preferentially, and the remaining slots are filled with the most frequently sampled strings. Because it caps the size of the largest diagonalization that the eigenstate solver will be asked to perform, ``max_dim`` is a convenient way to keep the solver within a runtime and memory budget. See this `guide <guides/choose_subspace_dimension.ipynb>`_ for more details.
 
 Solvers
 """""""
 
 The projection and diagonalization steps are performed by a classical solver. We provide here two generic solvers, one for Fermionic systems and another for qubit systems. Other solvers that might be more efficient for specific systems can be interfaced by the users.
+
+Trim SQD
+""""""""
+
+Standard SQD diagonalizes each subsampled batch independently and keeps the best result, so the number of configurations it can consider is limited to what one affordable subspace can hold. **Trim SQD** instead partitions the bitstrings into batches, performs an intermediate diagonalization of each batch, then performs a larger diagonalization using the highest-weight determinants from each partition. This method is based on joint research from the Cleveland Clinic Foundation, RIKEN, and IBM `[7] <references_>`__, and can be enabled by passing a :class:`~qiskit_addon_sqd.trim.TrimPolicy` object to the :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` function.
 
 Contributing
 ------------
@@ -75,7 +82,19 @@ We use `GitHub issues <https://github.com/Qiskit/qiskit-addon-sqd/issues/new/cho
 Citing this package
 -------------------
 
-If you use this package in your research, use the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`_ file in this project's repository to cite the appropriate reference(s).
+If you use this package in your research, use the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`__ file in this project's repository to cite the appropriate reference(s).
+
+Acknowledgements
+----------------
+
+This package includes an optional sampling strategy within the self-consistent
+configuration recovery loop that trims determinants based on intermediate
+diagonalization results. The implementation is based on joint research from
+the Cleveland Clinic Foundation, RIKEN, and IBM. If you use this feature in
+your research, please also use the citation for the paper, which can be found
+in the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`__
+file with citation key ``merz2026crossing``. An implementation of the full workflow
+from that paper is expected to be available on GitHub soon.
 
 License
 -------
@@ -119,6 +138,10 @@ References
 
 6. Samuele Piccinelli, et al., `Quantum chemistry with provable convergence via randomized sample-based Krylov quantum diagonalization <https://arxiv.org/abs/2508.02578>`_, arXiv:2508.02578 [quant-ph].
 
+.. _ref7:
+
+7. Kenneth M. Merz Jr., et al., `Crossing the 12,000-atom barrier with heterogeneous quantum-classical supercomputing: quantum chemistry of protein-ligand complexes <https://arxiv.org/abs/2605.01138>`_, arXiv:2605.01138 [quant-ph].
+
 .. toctree::
    :hidden:
 
@@ -133,6 +156,7 @@ References
 
    Sample-based quantum diagonalization of a chemistry Hamiltonian <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization>
    Sample-based Krylov quantum diagonalization of a Fermionic lattice model <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-krylov-quantum-diagonalization>
+   Implicit solvent calculations using Qiskit Serverless <https://quantum.cloud.ibm.com/docs/tutorials/implicit-solvent-calculations>
 
 .. toctree::
    :hidden:

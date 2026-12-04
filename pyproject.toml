@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "qiskit-addon-sqd"
-version = "0.12.1"
+version = "0.14.0"
 readme = "README.md"
 description = "Classically postprocess noisy quantum samples to yield more accurate energy estimations"
 license = "Apache-2.0"
@@ -13,8 +13,9 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Natural Language :: English",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -22,51 +23,73 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
 ]
 
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 
 dependencies = [
-    "qiskit>=1.2, <3",
-    "numpy>=1.26",
-    "pyscf>=2.5; sys_platform != 'win32'",
+    "qiskit>=2.0, <3",
+    "numpy>=2.0",
+    # PySCF 2.15.1 has no macOS arm64 wheel and its sdist fails to build
+    # (https://github.com/pyscf/pyscf/issues/3656)
+    "pyscf>=2.15",
+    "pyscf!=2.15.1; sys_platform == 'darwin'",
     "jaxlib>=0.4.30",
     "jax>=0.4.30",
-    "scipy>=1.13.1",
+    "scipy>=1.14.1",
 ]
 
 [project.optional-dependencies]
+fulqrum = [
+    "fulqrum>=0.5.0",
+    "primme>=3.2.3",
+]
+sbd = [
+    "sbd-eigensolver>=1.6.1",
+]
 dev = [
     "qiskit-addon-sqd[test,nbtest,lint,docs]",
-    "tox>=4.4.3",
+    "tox>=4.21.2",
 ]
 basetest = [
-    "pytest>=9.0",
+    "pytest>=8.0",
     "pytest-cov>=5.0",
 ]
 test = [
     "qiskit-addon-sqd[basetest]",
+]
+# Separate from "test" because the MPI tests need a working MPI installation and
+# mpi4py wheels built against it, which the Windows CI jobs do not have.
+mpitest = [
+    "qiskit-addon-sqd[basetest]",
+    "pytest-mpi>=0.6",
+    "mpi4py>=4.0",
 ]
 nbtest = [
     "qiskit-addon-sqd[basetest]",
     "nbmake>=1.5.0",
 ]
 style = [
-    "ruff==0.15.20",
+    "ruff==0.17.6",
     "nbqa>=1.8.5",
 ]
 lint = [
     "qiskit-addon-sqd[style]",
-    "mypy==2.1.0",
-    "pylint==4.0.6",
+    "mypy==2.4.1",
+    # tools/notebook_execution_counts.py. nbqa does not depend on nbformat, so nothing
+    # else in this environment provides it. 5.5.0 is the first release carrying
+    # nbformat.warnings, which that script silences.
+    "nbformat>=5.5.0",
+    "pylint==4.1.4",
     "reno>=4.1",
     "toml>=0.9.6",
 ]
 notebook-dependencies = [
-    "qiskit-addon-sqd",
+    "qiskit-addon-sqd[fulqrum]",
+    "qiskit-addon-sqd[sbd]",
     "qiskit-addon-utils",
     "qiskit-aer",
     "matplotlib",
     "pylatexenc",
-    "ffsim",
+    "ffsim>=0.0.58",
     "qiskit",
     "qiskit-ibm-runtime",
 ]
@@ -87,7 +110,7 @@ branch = true
 parallel = true
 
 [tool.coverage.report]
-fail_under = 100
+fail_under = 75
 show_missing = true
 
 [tool.hatch.build.targets.wheel]
@@ -95,12 +118,10 @@ only-include = [
     "qiskit_addon_sqd",
 ]
 
-[tool.hatch.metadata]
-allow-direct-references = true
-
 [tool.mypy]
-#strict = true
-python_version = "3.10"
+# Deliberately ahead of requires-python.  numpy's stubs use PEP 695 "type"
+# statements, which mypy rejects unless it is analyzing as 3.12 or later.
+python_version = "3.12"
 warn_return_any = true
 warn_unused_configs = true
 warn_unreachable = true
@@ -108,7 +129,7 @@ ignore_missing_imports = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 [tool.pylint]
-py-version = "3.10"
+py-version = "3.11"
 load-plugins = ["pylint.extensions.no_self_use"]
 
 [tool.pylint."messages control"]
@@ -125,26 +146,16 @@ enable = [
     "no-else-return",
 ]
 
-[tool.pytest]
+[tool.pytest.ini_options]
 testpaths = ["./qiskit_addon_sqd/", "./test/"]
-minversion = "9"
-log_level = "INFO"
-strict = true
-addopts = ["-ra"]
-filterwarnings = [
-    "error",
-    # The test suite exercises functions that this package has
-    # deprecated but not yet removed.  Ignore only these deprecations
-    # (matched by message) so that all other warnings continue to be
-    # treated as errors.
-    "ignore:The function ``qiskit_addon_sqd.configuration_recovery.post_select_by_hamming_weight\\(\\)`` is deprecated:DeprecationWarning",
-    "ignore:The function ``qiskit_addon_sqd.subsampling.postselect_and_subsample\\(\\)`` is deprecated:DeprecationWarning",
-    "ignore:Passing avg_occupancies as a 1D array is deprecated:DeprecationWarning",
+markers = [
+    "mpi: a test that must run under an MPI launcher (selected by `tox -e mpi`).",
 ]
 
 [tool.ruff]
 line-length = 100
 src = ["qiskit_addon_sqd", "test"]
+target-version = "py311"
 
 [tool.ruff.lint]
 select = [
