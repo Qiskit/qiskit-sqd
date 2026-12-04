@@ -490,6 +490,78 @@ class TestFermion(unittest.TestCase):
         np.testing.assert_array_equal(result1.sci_state.ci_strs_a, result2.sci_state.ci_strs_a)
         np.testing.assert_allclose(result1.sci_state.ci_strs_b, result2.sci_state.ci_strs_b)
 
+    def test_diagonalize_fermionic_hamiltonian_callback(self):
+        """Test the callback is called once per iteration with that iteration's results."""
+        # Build N2 molecule
+        mol = pyscf.gto.Mole()
+        mol.build(
+            atom=[["N", (0, 0, 0)], ["N", (1.0, 0, 0)]],
+            basis="sto-6g",
+            symmetry="Dooh",
+        )
+
+        # Define active space
+        n_frozen = 2
+        active_space = range(n_frozen, mol.nao_nr())
+
+        # Get molecular integrals
+        scf = pyscf.scf.RHF(mol).run()
+        norb = len(active_space)
+        n_electrons = int(sum(scf.mo_occ[active_space]))
+        n_alpha = (n_electrons + mol.spin) // 2
+        n_beta = (n_electrons - mol.spin) // 2
+        nelec = (n_alpha, n_beta)
+        cas = pyscf.mcscf.CASCI(scf, norb, nelec)
+        mo = cas.sort_mo(active_space, base=0)
+        hcore, _ = cas.get_h1cas(mo)
+        eri = pyscf.ao2mo.restore(1, cas.get_h2cas(mo), norb)
+
+        # Generate random bitstrings
+        bit_array = generate_bit_array_uniform(2_000, 2 * norb, rand_seed=self.rng)
+
+        # Record what the solver returns in each iteration, and what the callback receives
+        solver_results = []
+
+        def sci_solver(ci_strings, one_body_tensor, two_body_tensor, norb, nelec):
+            results = solve_sci_batch(ci_strings, one_body_tensor, two_body_tensor, norb, nelec)
+            solver_results.append(results)
+            return results
+
+        callback_results = []
+
+        def callback(results):
+            callback_results.append(results)
+            return "ignored"
+
+        # Zero tolerances so the loop cannot converge early and runs every iteration
+        max_iterations = 3
+        result = diagonalize_fermionic_hamiltonian(
+            hcore,
+            eri,
+            bit_array,
+            samples_per_batch=10,
+            norb=norb,
+            nelec=nelec,
+            num_batches=2,
+            energy_tol=0.0,
+            occupancies_tol=0.0,
+            max_iterations=max_iterations,
+            sci_solver=sci_solver,
+            callback=callback,
+            seed=12345,
+        )
+
+        # The callback is called once per iteration, with that iteration's results
+        assert len(callback_results) == max_iterations
+        assert len(solver_results) == max_iterations
+        for received, returned in zip(callback_results, solver_results, strict=True):
+            assert received is returned
+            assert len(received) == 2
+            assert all(isinstance(r, SCIResult) for r in received)
+
+        # The callback's return value is discarded
+        assert isinstance(result, SCIResult)
+
     def test_bitstring_matrix_to_ci_strs(self):
         norb = 57
         bitstring = "001111101111111110110001011101100001010000100101100001010"
