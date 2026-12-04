@@ -896,8 +896,8 @@ def _run_callback(callback: Callable[[list[SCIResult]], None], results: list[SCI
     """Call the callback, discarding its return value so that it is not broadcast.
 
     The callback is annotated to return ``None``, but nothing enforces it. Were its return
-    value broadcast, one that cannot be pickled would fail on the control process inside
-    the broadcast, before anything was sent, and leave the other processes waiting.
+    value broadcast, one that cannot be pickled would turn a working callback into an
+    error.
     """
     callback(results)
 

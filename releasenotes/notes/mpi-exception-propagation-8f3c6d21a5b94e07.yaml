@@ -3,7 +3,9 @@ features:
   - |
     Added :func:`~qiskit_addon_sqd.processes.run_on_control_process`, which runs a
     computation on the control process and gives every process its return value, or
-    raises the exception it raised on every process.  Every process must call it.
+    raises the exception it raised on every process.  Every process must call it.  A
+    return value or exception that ``pickle`` cannot round-trip is replaced by a
+    :class:`RuntimeError`, raised on every process.
 fixes:
   - |
     Under MPI, an exception raised by a step of
