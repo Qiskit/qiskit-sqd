@@ -516,7 +516,12 @@ def diagonalize_fermionic_hamiltonian(
               iteration is passed in a single call, so that a solver may diagonalize
               them concurrently rather than one after another. Both arrays are sorted
               in ascending order, so a solver may rely on that ordering when mapping
-              amplitudes back to determinants.
+              amplitudes back to determinants. Each CI string is a bitmask over the
+              spatial orbitals of one spin species: ``numpy`` ``int64`` below 64
+              orbitals, and an object array of Python ints from 64 on, where a string
+              no longer fits a signed 64-bit integer. A solver that narrows these back
+              to fixed-width integers imposes an orbital ceiling, which this function
+              does not check. See the note on solver width limits below.
             - One-body tensor of the Hamiltonian.
             - Two-body tensor of the Hamiltonian.
             - The number of spatial orbitals.
@@ -668,6 +673,18 @@ def diagonalize_fermionic_hamiltonian(
         itself a collective operation: every process must take part and agree on how the
         division is made. A solver may safely base that decision on the number of
         subspaces it received, but not on anything that could differ between processes.
+
+    Note:
+        The number of spatial orbitals this function supports is set by the
+        ``sci_solver`` in use. This function imposes no ceiling of its own, since it
+        handles the CI strings at any width.
+
+        The default solver uses PySCF, which stores each CI string in a signed 64-bit
+        integer. It therefore supports at most 63 spatial orbitals.
+
+        A ceiling may sit in a solver's Python layer or in the engine behind it, and
+        an engine's is often a compile-time constant that differs between builds. For
+        a system near one, check the installed build.
     """
     if max_iterations < 1:
         raise ValueError("Maximum number of iterations must be at least 1.")
@@ -1289,7 +1306,8 @@ def solve_sci_batch(
             energy rather than an error.
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
-        norb: The number of spatial orbitals.
+        norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
+            integers, so at most 63 spatial orbitals are supported.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
@@ -1333,7 +1351,8 @@ def solve_sci(
             error.
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
-        norb: The number of spatial orbitals.
+        norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
+            integers, so at most 63 spatial orbitals are supported.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
@@ -1656,6 +1675,11 @@ def bitstring_matrix_to_ci_strs(
     Returns:
         A length-2 tuple of determinant lists representing the right (spin-up) and left (spin-down)
         halves of the bitstrings, respectively.
+
+        The dtype follows :func:`~qiskit_addon_sqd.counts.bitstring_matrix_to_integers`
+        and depends on the number of spatial orbitals, which is half the width of
+        ``bitstring_matrix``: ``int64`` below 64 orbitals, and an object array of
+        Python ints from 64 on. The conversion itself is exact at any width.
 
     """
     norb = bitstring_matrix.shape[1] // 2
