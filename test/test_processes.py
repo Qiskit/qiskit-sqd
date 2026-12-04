@@ -1,0 +1,191 @@
+# This code is a Qiskit project.
+#
+# (C) Copyright IBM 2026.
+#
+# This code is licensed under the Apache License, Version 2.0. You may
+# obtain a copy of this license in the LICENSE.txt file in the root directory
+# of this source tree or at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# Any modifications or derivative works of this code must retain this
+# copyright notice, and modified files need to carry a notice indicating
+# that they have been altered from the originals.
+
+"""Serial tests of :func:`run_on_control_process` against a fake communicator.
+
+These run in one process and cover the MPI branches that ``test_mpi.py`` exercises
+for real, so that the coverage job, which does not run under ``mpirun``, measures
+them.  The fake's ``bcast`` round-trips through ``pickle`` on every rank, the root
+included, as mpi4py's does.
+"""
+
+from __future__ import annotations
+
+import pickle
+
+import pytest
+from qiskit_addon_sqd import processes
+from qiskit_addon_sqd.processes import run_on_control_process
+
+
+class _FakeComm:
+    """Stands in for ``MPI.COMM_WORLD`` on one rank.
+
+    On the root, ``bcast`` returns a pickle round trip of what it was given.  On any
+    other rank it returns a round trip of ``received``, which plays the root's send.
+    """
+
+    def __init__(self, received=None):
+        self.received = received
+        self.sent = []
+
+    def bcast(self, obj, root=0):
+        if processes.process_index() == root:
+            self.sent.append(obj)
+            return pickle.loads(pickle.dumps(obj))
+        return pickle.loads(pickle.dumps(self.received))
+
+
+@pytest.fixture
+def as_rank(monkeypatch):
+    """Pretend to be ``rank`` of two MPI processes, communicating through ``comm``."""
+
+    def _as_rank(rank, comm):
+        monkeypatch.setattr(
+            processes,
+            "_process_group",
+            processes._ProcessGroup(
+                mpi_enabled=True, mpi_comm=comm, process_index=rank, process_count=2
+            ),
+        )
+
+    return _as_rank
+
+
+class UnpicklableError(Exception):
+    """Fails ``pickle.dumps``: it holds a lambda."""
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.callback = lambda: None
+
+
+class UnreconstructableError(Exception):
+    """Pickles, but fails ``pickle.loads``: ``__init__`` takes two arguments, ``args`` holds one."""
+
+    def __init__(self, stage, detail):
+        super().__init__(f"{stage}: {detail}")
+        self.stage, self.detail = stage, detail
+
+
+class UnprintableError(UnpicklableError):
+    """Fails ``pickle.dumps``, and ``str`` of it raises too."""
+
+    def __str__(self):
+        raise RuntimeError("no message")
+
+
+def _raise(exc):
+    raise exc
+
+
+def test_serial_calls_func_directly():
+    calls = []
+
+    def func(*args, **kwargs):
+        calls.append((args, kwargs))
+        return [1, 2]
+
+    assert run_on_control_process(func, 1, key="value") == [1, 2]
+    assert calls == [((1,), {"key": "value"})]
+
+
+def test_serial_raises_the_exception_itself():
+    exc = ValueError("serial")
+    with pytest.raises(ValueError) as info:
+        run_on_control_process(_raise, exc)
+    assert info.value is exc
+
+
+def test_control_process_returns_the_broadcast_value(as_rank):
+    comm = _FakeComm()
+    as_rank(0, comm)
+    calls = []
+
+    def func(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {"energy": -1.5}
+
+    assert run_on_control_process(func, 3, key="value") == {"energy": -1.5}
+    assert calls == [((3,), {"key": "value"})]
+    assert comm.sent == [(True, {"energy": -1.5})]
+
+
+def test_control_process_raises_a_copy_chained_from_the_original(as_rank):
+    as_rank(0, _FakeComm())
+    exc = ValueError("control")
+    with pytest.raises(ValueError, match=r"^control$") as info:
+        run_on_control_process(_raise, exc)
+    assert info.value is not exc
+    assert info.value.__cause__ is exc
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        UnpicklableError("refine: deliberate failure"),
+        UnreconstructableError("refine", "deliberate failure"),
+    ],
+    ids=["pickle-fails", "unpickle-fails"],
+)
+def test_control_process_substitutes_an_exception_pickle_cannot_round_trip(as_rank, exc):
+    comm = _FakeComm()
+    as_rank(0, comm)
+    with pytest.raises(RuntimeError) as info:
+        run_on_control_process(_raise, exc)
+    message = str(info.value)
+    assert f"{__name__}.{type(exc).__qualname__}" in message
+    assert "refine: deliberate failure" in message
+    assert info.value.__cause__ is exc
+    [(ok, sent)] = comm.sent
+    assert not ok
+    assert type(sent) is RuntimeError
+
+
+def test_substitute_survives_an_exception_whose_message_raises(as_rank):
+    as_rank(0, _FakeComm())
+    exc = UnprintableError("ignored")
+    with pytest.raises(RuntimeError, match="<message unavailable>") as info:
+        run_on_control_process(_raise, exc)
+    assert info.value.__cause__ is exc
+
+
+def test_other_process_returns_the_broadcast_value_without_calling_func(as_rank):
+    as_rank(1, _FakeComm(received=(True, [4, 5])))
+
+    def func():
+        raise AssertionError("func must run on the control process only")
+
+    assert run_on_control_process(func) == [4, 5]
+
+
+def test_other_process_raises_the_broadcast_exception(as_rank):
+    as_rank(1, _FakeComm(received=(False, ValueError("from control"))))
+
+    def func():
+        raise AssertionError("func must run on the control process only")
+
+    with pytest.raises(ValueError, match=r"^from control$") as info:
+        run_on_control_process(func)
+    assert info.value.__cause__ is None
+
+
+def test_serial_broadcast_returns_its_argument():
+    obj = object()
+    assert processes.broadcast(obj) is obj
+
+
+def test_serial_process_group_is_one_control_process():
+    assert not processes.is_mpi_execution()
+    assert processes.process_count() == 1
+    assert processes.process_index() == 0
+    assert processes.is_control_process()

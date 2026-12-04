@@ -1,0 +1,19 @@
+---
+features:
+  - |
+    Added :func:`~qiskit_addon_sqd.processes.run_on_control_process`, which runs a
+    computation on the control process and gives every process its return value, or
+    raises the exception it raised on every process.  Every process must call it.
+fixes:
+  - |
+    Under MPI, an exception raised by a step of
+    :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` that only the
+    control process performs is now raised on every process.  Previously it was raised
+    on the control process alone, leaving the others waiting in a broadcast that never
+    came.  A program with no later collective operation hung; one with a later
+    collective had its stranded processes consume that operation's broadcast instead,
+    so a call that should have raised returned a result computed from different inputs.
+
+    An exception that ``pickle`` cannot round-trip, and so cannot be sent to the other
+    processes, is raised on every process as a :class:`RuntimeError` that names its
+    type and carries its message.
