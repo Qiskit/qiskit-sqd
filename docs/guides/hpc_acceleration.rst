@@ -50,7 +50,7 @@ make clear:
   structure.
 
 Only one function currently supports being called collectively from all
-processes: :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian`.
+processes: :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian`.
 When it is invoked collectively, the eigensolver step is where all processes
 participate and contribute work, so an eigensolver implementation can use
 every process. The remaining parts of the configuration-recovery loop have no
@@ -67,7 +67,7 @@ parallel processes internally, for example by invoking ``mpirun`` on the user's
 behalf. That mode is convenient for interactive and notebook-based work and
 remains supported; its requirements on the calling program are described in the
 API reference of the
-:func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` function.
+:func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` function.
 
 Error handling in a multi-process context
 =========================================

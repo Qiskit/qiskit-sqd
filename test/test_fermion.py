@@ -23,8 +23,8 @@ import pytest
 import scipy.linalg
 from pyscf.fci import cistring, spin_square
 from qiskit.primitives import BitArray
-from qiskit_addon_sqd.counts import generate_bit_array_uniform
-from qiskit_addon_sqd.fermion import (
+from qiskit_sqd.counts import generate_bit_array_uniform
+from qiskit_sqd.fermion import (
     SCIResult,
     SCIState,
     StandardPolicy,

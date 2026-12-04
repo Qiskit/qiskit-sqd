@@ -1,13 +1,13 @@
 =========================================
-Fermion (:mod:`qiskit_addon_sqd.fermion`)
+Fermion (:mod:`qiskit_sqd.fermion`)
 =========================================
 
-.. automodule:: qiskit_addon_sqd.fermion
+.. automodule:: qiskit_sqd.fermion
    :no-members:
    :no-inherited-members:
    :no-special-members:
 
-.. currentmodule:: qiskit_addon_sqd.fermion
+.. currentmodule:: qiskit_sqd.fermion
 
 .. autoclass:: SCIState
 .. autoclass:: SCIResult

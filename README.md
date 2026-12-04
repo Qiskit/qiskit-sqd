@@ -76,7 +76,7 @@ The sample-based quantum diagonalization technique can be used to implement a di
 
 The computational cost of SQD is dominated by the eigenstate solver calls. At each step of the self-consistent configuration recovery iteration, `n_batches` of eigenstate solver calls are performed. The different calls are embarrassingly parallel. In this [tutorial](https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization), those calls are inside a `for` loop. **It is highly recommended to perform these calls in parallel**.
 
-The [`qiskit_addon_sqd.fermion.solve_fermion()`](qiskit_addon_sqd/fermion.py) function is multithreaded and capable of handling systems with ~25 spatial orbitals and ~10 electrons with subspace dimensions of ~$10^7$, using ~10-30 cores.
+The [`qiskit_sqd.fermion.solve_fermion()`](qiskit_sqd/fermion.py) function is multithreaded and capable of handling systems with ~25 spatial orbitals and ~10 electrons with subspace dimensions of ~$10^7$, using ~10-30 cores.
 
 #### Choosing subspace dimensions
 
@@ -84,7 +84,7 @@ The choice of the subspace dimension affects the accuracy and runtime of the eig
 
 #### Bounding the subspace dimension
 
-The `samples_per_batch` argument of [`qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian()`](qiskit_addon_sqd/fermion.py) sets the number of bitstrings contained in each batch, and thereby controls the subspace dimension indirectly: in the case of quantum chemistry applications, its value sets an upper bound to the subspace dimension. The dimension that actually results depends on how many of the sampled bitstrings are distinct, and it grows over the course of the self-consistent configuration recovery iterations, so it is not known in advance. See this [example](docs/guides/select_open_closed_shell.ipynb) for more details.
+The `samples_per_batch` argument of [`qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian()`](qiskit_sqd/fermion.py) sets the number of bitstrings contained in each batch, and thereby controls the subspace dimension indirectly: in the case of quantum chemistry applications, its value sets an upper bound to the subspace dimension. The dimension that actually results depends on how many of the sampled bitstrings are distinct, and it grows over the course of the self-consistent configuration recovery iterations, so it is not known in advance. See this [example](docs/guides/select_open_closed_shell.ipynb) for more details.
 
 The `max_dim` argument of the same function bounds the dimension directly, by limiting the number of CI strings retained in each spin sector. Since the subspace is spanned by the Cartesian product of the two spin sectors, `max_dim=d` caps the subspace dimension at `d**2`, while a tuple `max_dim=(d_a, d_b)` limits the spin-alpha and spin-beta sectors separately, capping the subspace dimension at `d_a * d_b` (with `symmetrize_spin=True`, the two limits must be equal). When a batch yields more CI strings than the limit allows, the strings requested through `include_configurations` and those carried over from the previous iteration are retained preferentially, and the remaining slots are filled with the most frequently sampled strings. Because it caps the size of the largest diagonalization that the eigenstate solver will be asked to perform, `max_dim` is a convenient way to keep the solver within a runtime and memory budget. See this [example](docs/guides/choose_subspace_dimension.ipynb) for more details.
 

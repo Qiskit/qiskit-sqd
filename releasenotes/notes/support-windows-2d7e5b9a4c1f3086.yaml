@@ -7,5 +7,5 @@ upgrade:
   - |
     The minimum supported version of pyscf is now 2.15, the first release to
     publish Windows wheels.  pyscf is now installed on Windows too, where it
-    previously was not, so :mod:`qiskit_addon_sqd.fermion` can now be imported
+    previously was not, so :mod:`qiskit_sqd.fermion` can now be imported
     there.

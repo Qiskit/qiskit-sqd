@@ -16,7 +16,7 @@ import unittest
 
 import numpy as np
 import pytest
-from qiskit_addon_sqd.configuration_recovery import recover_configurations
+from qiskit_sqd.configuration_recovery import recover_configurations
 
 
 class TestConfigurationRecovery(unittest.TestCase):
