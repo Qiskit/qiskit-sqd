@@ -1,0 +1,7 @@
+---
+deprecations:
+  - |
+    The ``qiskit-addon-sqd`` package has been deprecated, and no further
+    releases are expected.  It has been renamed to ``qiskit-sqd``.  Imports
+    change from ``qiskit_addon_sqd`` to ``qiskit_sqd``; submodule paths are
+    otherwise unchanged.
