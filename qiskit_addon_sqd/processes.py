@@ -153,10 +153,8 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
     whichever broadcast the control process issues next is the one they receive.
 
     An exception or return value that ``pickle`` cannot round-trip is replaced by a
-    :class:`RuntimeError`, raised on every process.  An interruption, such as
-    :class:`KeyboardInterrupt` or :class:`SystemExit`, is replaced by a fresh instance of
-    its built-in kind instead, so that ``except Exception`` cannot swallow it.  On the
-    control process the original error is chained onto the replacement.
+    :class:`RuntimeError`, raised on every process.  On the control process the
+    original error is chained onto it.
 
     Every process must call this, since it contains collective operations.  It is the
     calling process's rank, not any argument, that decides whether ``func`` runs here.
@@ -177,7 +175,7 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
     Raises:
         BaseException: Whatever ``func`` raised, on every process.
         RuntimeError: In place of an exception or return value from ``func`` that
-            ``pickle`` cannot round-trip, unless an interruption is involved.
+            ``pickle`` cannot round-trip.
     """
     if not is_mpi_execution():
         return func(*args, **kwargs)
@@ -198,18 +196,19 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
             outcome = (False, _sendable(exc))
         try:
             data = pickle.dumps(outcome, protocol=pickle.HIGHEST_PROTOCOL)
-        except BaseException as exc:
-            # Usually a return value that cannot be pickled, but a Ctrl-C while pickling
-            # a large one lands here too, and must not leave the others waiting either.
+        except Exception as exc:
+            # _sendable has already checked an exception, so this is a return value.
             cause = exc
-            verb = "returned" if outcome[0] else "raised"
-            stand_in = _stand_in(
-                exc,
-                None,
-                f"{_type_name(outcome[1])} {verb} on the control process could not be sent "
-                f"to the other processes: {_message(exc)}",
+            data = pickle.dumps(
+                (
+                    False,
+                    RuntimeError(
+                        f"{_type_name(outcome[1])} returned on the control process could "
+                        f"not be sent to the other processes: {_message(exc)}"
+                    ),
+                ),
+                protocol=pickle.HIGHEST_PROTOCOL,
             )
-            data = pickle.dumps((False, stand_in), protocol=pickle.HIGHEST_PROTOCOL)
 
     # Every process runs the same code and unpickles the same bytes, the control process
     # included, so a failure to unpickle happens everywhere or nowhere. A successful
@@ -265,7 +264,7 @@ def _type_name(obj: object) -> str:
 
 
 def _sendable(exc: BaseException) -> BaseException:
-    """Return ``exc`` if ``pickle`` can round-trip it, or a stand-in for it.
+    """Return ``exc`` if ``pickle`` can round-trip it, or a :class:`RuntimeError` standing in for it.
 
     Checked here, on an error path where it costs nothing, so that the substitute can
     carry the type and message of ``exc``.  A failure while pickling or unpickling the
@@ -279,43 +278,12 @@ def _sendable(exc: BaseException) -> BaseException:
     """
     try:
         pickle.loads(pickle.dumps(exc, protocol=pickle.HIGHEST_PROTOCOL))
-    except BaseException as failure:
-        return _stand_in(
-            failure,
-            exc,
+    except Exception:
+        return RuntimeError(
             f"{_type_name(exc)} raised on the control process could not be sent to the "
-            f"other processes: {_message(exc)}",
+            f"other processes: {_message(exc)}"
         )
     return exc
-
-
-def _stand_in(failure: BaseException, raised: BaseException | None, message: str) -> BaseException:
-    """Return a picklable exception to send in place of something that could not be sent.
-
-    An interruption, meaning a :class:`BaseException` that is not an :class:`Exception`,
-    must stay one, so that an ``except Exception`` clause cannot swallow a Ctrl-C.  If
-    either ``failure`` or the exception ``raised`` is an interruption, the stand-in is a
-    fresh instance of its built-in kind.  Otherwise it is a :class:`RuntimeError`
-    carrying ``message``.
-
-    Args:
-        failure: What went wrong while pickling.
-        raised: The exception being sent, or ``None`` if a return value was.
-        message: The message for a :class:`RuntimeError` stand-in.
-    """
-    for candidate in (failure, raised):
-        if candidate is None or isinstance(candidate, Exception):
-            continue
-        if isinstance(candidate, SystemExit):
-            # The code decides the exit status, so keep it when it is a plain value. A
-            # subclass of int or str could fail to pickle in turn.
-            code = candidate.code
-            return SystemExit(code if code is None or type(code) in (int, bool, str) else 1)
-        for kind in (KeyboardInterrupt, GeneratorExit):
-            if isinstance(candidate, kind):
-                return kind()
-        return BaseException(message)
-    return RuntimeError(message)
 
 
 def barrier() -> None:
