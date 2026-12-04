@@ -39,7 +39,7 @@ from scipy import linalg as LA
 
 from .configuration_recovery import recover_configurations
 from .counts import bit_array_to_arrays, bitstring_matrix_to_integers
-from .processes import broadcast, is_control_process
+from .processes import run_on_control_process
 from .subsampling import postselect_by_hamming_right_and_left, subsample
 
 config.update("jax_enable_x64", True)  # To deal with large integers
@@ -517,7 +517,12 @@ def diagonalize_fermionic_hamiltonian(
               iteration is passed in a single call, so that a solver may diagonalize
               them concurrently rather than one after another. Both arrays are sorted
               in ascending order, so a solver may rely on that ordering when mapping
-              amplitudes back to determinants.
+              amplitudes back to determinants. Each CI string is a bitmask over the
+              spatial orbitals of one spin species: ``numpy`` ``int64`` below 64
+              orbitals, and an object array of Python ints from 64 on, where a string
+              no longer fits a signed 64-bit integer. A solver that narrows these back
+              to fixed-width integers imposes an orbital ceiling, which this function
+              does not check. See the note on solver width limits below.
             - One-body tensor of the Hamiltonian.
             - Two-body tensor of the Hamiltonian.
             - The number of spatial orbitals.
@@ -620,6 +625,7 @@ def diagonalize_fermionic_hamiltonian(
           diagonalization results, and checking convergence) have no distributed
           implementation and are performed on the control process alone.
         - The ``callback``, if provided, is invoked on the control process only.
+          An exception it raises is raised on every process.
         - The return value is the same on every process: the final result is
           broadcast from the control process to all ranks.
         - Only the results that a collective ``sci_solver`` returns on the control
@@ -669,6 +675,18 @@ def diagonalize_fermionic_hamiltonian(
         itself a collective operation: every process must take part and agree on how the
         division is made. A solver may safely base that decision on the number of
         subspaces it received, but not on anything that could differ between processes.
+
+    Note:
+        The number of spatial orbitals this function supports is set by the
+        ``sci_solver`` in use. This function imposes no ceiling of its own, since it
+        handles the CI strings at any width.
+
+        The default solver uses PySCF, which stores each CI string in a signed 64-bit
+        integer. It therefore supports at most 63 spatial orbitals.
+
+        A ceiling may sit in a solver's Python layer or in the engine behind it, and
+        an engine's is often a compile-time constant that differs between builds. For
+        a system near one, check the installed build.
     """
     if max_iterations < 1:
         raise ValueError("Maximum number of iterations must be at least 1.")
@@ -752,6 +770,26 @@ def diagonalize_fermionic_hamiltonian(
         rng=rng,
     )
 
+    # Reject a bit array with no usable samples here, on every process, rather than
+    # inside the loop on the control process alone. The check depends only on the
+    # arguments, so every process raises it natively, with its own traceback, as it
+    # would serially. Given initial_occupancies, even the first iteration recovers
+    # configurations, which corrects every sample to the target Hamming weights, so
+    # there is nothing to check.
+    if initial_occupancies is None:
+        postselected, _ = postselect_by_hamming_right_and_left(
+            raw_bitstrings,
+            raw_probs,
+            hamming_right=n_alpha,
+            hamming_left=n_beta,
+        )
+        if not postselected.size:
+            raise ValueError(
+                "The input bit array did not contain any valid bitstrings. "
+                "Either pass a bit array that contains at least one valid bitstring "
+                "(with the correct right and left Hamming weights), or specify a value for initial_occupancies."
+            )
+
     # Run configuration recovery loop
     #
     # In distributed (SPMD) mode, the control process orchestrates the loop and
@@ -760,30 +798,18 @@ def diagonalize_fermionic_hamiltonian(
     for iteration in range(max_iterations):
         # Ask the policy for the subspaces to diagonalize, and enforce the caller's
         # constraints on their shape. The policy has no distributed implementation, so
-        # only the control process runs it; the result is then broadcast to all ranks for
-        # the MPI collective operations in sci_solver.
-        if is_control_process():
-            bitstrings, probs = _recover_or_postselect(config, current_occupancies)
-            request = SubspaceRequest(
-                bitstrings=bitstrings,
-                probabilities=probs,
-                carryover_strings_a=carryover_strings_a,
-                carryover_strings_b=carryover_strings_b,
-                norb=norb,
-                nelec=nelec,
-                samples_per_batch=samples_per_batch,
-                num_batches=num_batches,
-                rng=rng,
-                iteration=iteration,
-                symmetrize_spin=symmetrize_spin,
-            )
-            ci_strings = [
-                _apply_shape_constraints(config, strs_a, strs_b)
-                for strs_a, strs_b in policy.prepare_subspaces(request)
-            ]
-        else:
-            ci_strings = None
-        ci_strings = broadcast(ci_strings, root=0)
+        # only the control process runs it; the result reaches all ranks for the MPI
+        # collective operations in sci_solver.
+        ci_strings = run_on_control_process(
+            _prepare_subspaces,
+            config,
+            policy,
+            current_occupancies,
+            carryover_strings_a,
+            carryover_strings_b,
+            nelec,
+            iteration,
+        )
 
         # Run the diagonalizations, one round at a time. Every process enters this loop
         # and must agree on how many times, because sci_solver is collective. Only the
@@ -792,16 +818,8 @@ def diagonalize_fermionic_hamiltonian(
         # locally would let one rank enter a collective the others had left.
         for round_index in range(_MAX_ROUNDS):
             results = sci_solver(ci_strings, one_body_tensor, two_body_tensor, norb, nelec)
-            if is_control_process():
-                refined = policy.refine(results, round_index)
-                if refined is not None:
-                    refined = [
-                        _apply_shape_constraints(config, strs_a, strs_b)
-                        for strs_a, strs_b in refined
-                    ]
-            else:
-                refined = None
-            refined = broadcast(refined, root=0)
+
+            refined = run_on_control_process(_refine, config, policy, results, round_index)
             if refined is None:
                 break
             ci_strings = refined
@@ -814,24 +832,21 @@ def diagonalize_fermionic_hamiltonian(
             )
 
         # Call callback function if provided (only on the control process)
-        if callback is not None and is_control_process():
-            callback(results)
+        if callback is not None:
+            run_on_control_process(_run_callback, callback, results)
 
         # Process results: update best result, check convergence, compute
         # carryover. This has no distributed implementation, so only the control
-        # process performs it; the resulting state is then broadcast to all ranks.
-        if is_control_process():
-            state = _process_sci_results(
-                config,
-                policy,
-                results,
-                best_result,
-                current_result,
-                current_occupancies,
-            )
-        else:
-            state = None
-        state = broadcast(state, root=0)
+        # process performs it; the resulting state reaches all ranks.
+        state = run_on_control_process(
+            _process_sci_results,
+            config,
+            policy,
+            results,
+            best_result,
+            current_result,
+            current_occupancies,
+        )
 
         best_result = state.best_result
         if state.converged:
@@ -852,6 +867,59 @@ def _unique_with_order_preserved(vals: np.ndarray) -> np.ndarray:
     return vals[indices]
 
 
+def _prepare_subspaces(
+    config: _LoopConfig,
+    policy: SubspacePolicy,
+    current_occupancies: tuple[np.ndarray, np.ndarray] | None,
+    carryover_strings_a: np.ndarray,
+    carryover_strings_b: np.ndarray,
+    nelec: tuple[int, int],
+    iteration: int,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Ask the policy for an iteration's subspaces, with the caller's shape constraints."""
+    bitstrings, probs = _recover_or_postselect(config, current_occupancies)
+    request = SubspaceRequest(
+        bitstrings=bitstrings,
+        probabilities=probs,
+        carryover_strings_a=carryover_strings_a,
+        carryover_strings_b=carryover_strings_b,
+        norb=config.norb,
+        nelec=nelec,
+        samples_per_batch=config.samples_per_batch,
+        num_batches=config.num_batches,
+        rng=config.rng,
+        iteration=iteration,
+        symmetrize_spin=config.symmetrize_spin,
+    )
+    return [
+        _apply_shape_constraints(config, strs_a, strs_b)
+        for strs_a, strs_b in policy.prepare_subspaces(request)
+    ]
+
+
+def _refine(
+    config: _LoopConfig,
+    policy: SubspacePolicy,
+    results: list[SCIResult],
+    round_index: int,
+) -> list[tuple[np.ndarray, np.ndarray]] | None:
+    """Ask the policy for another round's subspaces, or None to stop."""
+    refined = policy.refine(results, round_index)
+    if refined is None:
+        return None
+    return [_apply_shape_constraints(config, strs_a, strs_b) for strs_a, strs_b in refined]
+
+
+def _run_callback(callback: Callable[[list[SCIResult]], None], results: list[SCIResult]) -> None:
+    """Call the callback, discarding its return value so that it is not broadcast.
+
+    The callback is annotated to return ``None``, but nothing enforces it. Were its return
+    value broadcast, one that cannot be pickled would fail on the control process inside
+    the broadcast, before anything was sent, and leave the other processes waiting.
+    """
+    callback(results)
+
+
 def _recover_or_postselect(
     config: _LoopConfig,
     current_occupancies: tuple[np.ndarray, np.ndarray] | None,
@@ -870,12 +938,8 @@ def _recover_or_postselect(
             hamming_right=config.n_alpha,
             hamming_left=config.n_beta,
         )
-        if not bitstrings.size:
-            raise ValueError(
-                "The input bit array did not contain any valid bitstrings. "
-                "Either pass a bit array that contains at least one valid bitstring "
-                "(with the correct right and left Hamming weights), or specify a value for initial_occupancies."
-            )
+        # Never empty: diagonalize_fermionic_hamiltonian rejects that case up front,
+        # and current_occupancies is set by every iteration after the first.
     else:
         # If we do have average orbital occupancy information, use it to refine the
         # full set of noisy configurations
@@ -1290,7 +1354,8 @@ def solve_sci_batch(
             energy rather than an error.
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
-        norb: The number of spatial orbitals.
+        norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
+            integers, so at most 63 spatial orbitals are supported.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
@@ -1334,7 +1399,8 @@ def solve_sci(
             error.
         one_body_tensor: The one-body tensor of the Hamiltonian.
         two_body_tensor: The two-body tensor of the Hamiltonian.
-        norb: The number of spatial orbitals.
+        norb: The number of spatial orbitals. PySCF stores CI strings in signed 64-bit
+            integers, so at most 63 spatial orbitals are supported.
         nelec: The numbers of alpha and beta electrons.
         spin_sq: Target value for the total spin squared for the ground state.
             If ``None``, no spin will be imposed.
@@ -1657,6 +1723,11 @@ def bitstring_matrix_to_ci_strs(
     Returns:
         A length-2 tuple of determinant lists representing the right (spin-up) and left (spin-down)
         halves of the bitstrings, respectively.
+
+        The dtype follows :func:`~qiskit_addon_sqd.counts.bitstring_matrix_to_integers`
+        and depends on the number of spatial orbitals, which is half the width of
+        ``bitstring_matrix``: ``int64`` below 64 orbitals, and an object array of
+        Python ints from 64 on. The conversion itself is exact at any width.
 
     """
     norb = bitstring_matrix.shape[1] // 2

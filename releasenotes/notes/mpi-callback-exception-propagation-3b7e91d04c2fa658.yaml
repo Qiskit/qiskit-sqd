@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Under MPI, an exception raised by the ``callback`` of
+    :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` is now raised
+    on every process.  The callback runs on the control process alone, and an exception
+    from it was raised there only, leaving the other processes waiting in a broadcast
+    that never came, so the calculation hung.
