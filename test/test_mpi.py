@@ -138,6 +138,44 @@ def test_a_failed_call_does_not_desync_the_next_one():
     assert len(set(energies)) == 1, f"processes disagreed on the energy: {energies}"
 
 
+def test_a_failing_callback_raises_on_every_process():
+    """An exception from the callback must reach every process.
+
+    The callback is user code and runs on the control process alone, so it has the same
+    asymmetry as the steps above: the other processes used to wait in the broadcast that
+    follows it.
+    """
+
+    def callback(results):
+        raise RuntimeError("callback: deliberate failure")
+
+    problem = _tiny_problem(valid=True)
+    problem["callback"] = callback
+    outcome = _record(lambda: diagonalize_fermionic_hamiltonian(**problem))
+    outcomes = _gather_outcomes(outcome)
+
+    expected = ("RuntimeError", "callback: deliberate failure")
+    assert outcomes == [expected] * process_count(), (
+        f"expected {expected} on every process: {outcomes}"
+    )
+
+
+def test_a_callback_may_return_an_unpicklable_value():
+    """What the callback returns is discarded, not broadcast.
+
+    The callback is annotated to return None, but nothing enforces it. Broadcasting its
+    return value would make one that cannot be pickled fail on the control process alone.
+    """
+    problem = _tiny_problem(valid=True)
+    problem["callback"] = lambda results: lambda: None
+    outcome = _record(lambda: diagonalize_fermionic_hamiltonian(**problem))
+    outcomes = _gather_outcomes(outcome)
+
+    assert outcomes == [("<returned>", "")] * process_count(), (
+        f"expected every process to return: {outcomes}"
+    )
+
+
 class UnpicklableError(Exception):
     """Fails ``pickle.dumps``: it holds a lambda."""
 

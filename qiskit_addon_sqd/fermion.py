@@ -38,7 +38,7 @@ from scipy import linalg as LA
 
 from .configuration_recovery import recover_configurations
 from .counts import bit_array_to_arrays, bitstring_matrix_to_integers
-from .processes import is_control_process, run_on_control_process
+from .processes import run_on_control_process
 from .subsampling import postselect_by_hamming_right_and_left, subsample
 
 config.update("jax_enable_x64", True)  # To deal with large integers
@@ -619,6 +619,7 @@ def diagonalize_fermionic_hamiltonian(
           diagonalization results, and checking convergence) have no distributed
           implementation and are performed on the control process alone.
         - The ``callback``, if provided, is invoked on the control process only.
+          An exception it raises is raised on every process.
         - The return value is the same on every process: the final result is
           broadcast from the control process to all ranks.
         - Only the results that a collective ``sci_solver`` returns on the control
@@ -813,8 +814,8 @@ def diagonalize_fermionic_hamiltonian(
             )
 
         # Call callback function if provided (only on the control process)
-        if callback is not None and is_control_process():
-            callback(results)
+        if callback is not None:
+            run_on_control_process(_run_callback, callback, results)
 
         # Process results: update best result, check convergence, compute
         # carryover. This has no distributed implementation, so only the control
@@ -889,6 +890,16 @@ def _refine(
     if refined is None:
         return None
     return [_apply_shape_constraints(config, strs_a, strs_b) for strs_a, strs_b in refined]
+
+
+def _run_callback(callback: Callable[[list[SCIResult]], None], results: list[SCIResult]) -> None:
+    """Call the callback, discarding its return value so that it is not broadcast.
+
+    The callback is annotated to return ``None``, but nothing enforces it. Were its return
+    value broadcast, one that cannot be pickled would fail on the control process inside
+    the broadcast, before anything was sent, and leave the other processes waiting.
+    """
+    callback(results)
 
 
 def _recover_or_postselect(
