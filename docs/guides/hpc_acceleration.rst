@@ -2,7 +2,7 @@
 Support for multi-process and multi-threaded acceleration
 ##############################################################
 
-This page documents the extent to which ``qiskit-addon-sqd`` supports
+This page documents the extent to which ``qiskit-sqd`` supports
 multi-threaded and multi-process acceleration, and the assumptions that a
 high-performance-computing (HPC) developer can rely on when integrating this
 package into an accelerated workload.

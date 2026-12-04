@@ -664,7 +664,7 @@ def test_no_sci_state_and_no_carryover_raises():
 
     # The integrals are unused here, as they are in the Fulqrum and SBD solvers, which
     # hold the Hamiltonian in their own format. See
-    # https://github.com/Qiskit/qiskit-addon-sqd/issues/312.
+    # https://github.com/Qiskit/qiskit-sqd/issues/312.
     def solver(ci_strings, _one_body_tensor, _two_body_tensor, norb, _nelec):
         return [
             SCIResult(

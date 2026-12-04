@@ -6,7 +6,7 @@ This package implements sample-based quantum diagonalization (SQD) --- a techniq
 
 SQD-based workflows involve first preparing one or more quantum states on a quantum device and sampling from them. Then, classical distributed computing is used to process those noisy samples. This processing occurs iteratively in two steps: first, a configuration recovery step corrects noisy samples using information about the input problem; second, the Hamiltonian is projected and diagonalized in the subspace spanned by those samples. These steps are repeated self-consistently until convergence. The result is an approximated lowest eigenvalue (energy) and lowest energy eigenstate of a given Hamiltonian. SQD is robust to samples corrupted by quantum noise; in fact, as long as a useful signal can be retrieved out of the quantum computer, the outcome of SQD will be insensitive to noisy bitstrings.
 
-``qiskit-addon-sqd`` can be used to classically process samples drawn from a variety of quantum circuits in practice. For example:
+``qiskit-sqd`` can be used to classically process samples drawn from a variety of quantum circuits in practice. For example:
 
     1. A variational circuit ansatz with parameters chosen such that sampling the circuit produces electronic configurations on which the target wavefunction (for example, the ground state) has significant support. This is appealing for chemistry applications where Hamiltonians can have millions of interaction terms `[1] <references_>`__. For an example of this approach applied to chemistry using an LUCJ circuit, see the `tutorial for approximating the ground state energy of the N2 molecule <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization>`__.
 
@@ -71,18 +71,18 @@ Standard SQD diagonalizes each subsampled batch independently and keeps the best
 Contributing
 ------------
 
-The source code is available `on GitHub <https://github.com/Qiskit/qiskit-addon-sqd>`_.
+The source code is available `on GitHub <https://github.com/Qiskit/qiskit-sqd>`_.
 
-The developer guide is located at `CONTRIBUTING.md <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CONTRIBUTING.md>`_
+The developer guide is located at `CONTRIBUTING.md <https://github.com/Qiskit/qiskit-sqd/blob/main/CONTRIBUTING.md>`_
 in the root of this project's repository.
 By participating, you are expected to uphold Qiskit's `code of conduct <https://github.com/Qiskit/qiskit/blob/main/CODE_OF_CONDUCT.md>`_.
 
-We use `GitHub issues <https://github.com/Qiskit/qiskit-addon-sqd/issues/new/choose>`_ for tracking requests and bugs.
+We use `GitHub issues <https://github.com/Qiskit/qiskit-sqd/issues/new/choose>`_ for tracking requests and bugs.
 
 Citing this package
 -------------------
 
-If you use this package in your research, use the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`__ file in this project's repository to cite the appropriate reference(s).
+If you use this package in your research, use the `CITATION.bib <https://github.com/Qiskit/qiskit-sqd/blob/main/CITATION.bib>`__ file in this project's repository to cite the appropriate reference(s).
 
 Acknowledgements
 ----------------
@@ -92,14 +92,14 @@ configuration recovery loop that trims determinants based on intermediate
 diagonalization results. The implementation is based on joint research from
 the Cleveland Clinic Foundation, RIKEN, and IBM. If you use this feature in
 your research, please also use the citation for the paper, which can be found
-in the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`__
+in the `CITATION.bib <https://github.com/Qiskit/qiskit-sqd/blob/main/CITATION.bib>`__
 file with citation key ``merz2026crossing``. An implementation of the full workflow
 from that paper is expected to be available on GitHub soon.
 
 License
 -------
 
-`Apache License 2.0 <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/LICENSE.txt>`_
+`Apache License 2.0 <https://github.com/Qiskit/qiskit-sqd/blob/main/LICENSE.txt>`_
 
 Deprecation Policy
 ------------------
@@ -148,7 +148,7 @@ References
    Documentation home <self>
    Installation instructions <install>
    Guides <guides/overview>
-   GitHub <https://github.com/Qiskit/qiskit-addon-sqd>
+   GitHub <https://github.com/Qiskit/qiskit-sqd>
 
 .. toctree::
    :hidden:

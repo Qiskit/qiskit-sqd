@@ -15,7 +15,7 @@
 The docs build does not execute notebooks (``nbsphinx_execute = "never"``), so the
 hosted guides render whatever outputs are stored in the committed ``.ipynb``. A
 notebook saved without executing it, or edited by hand, therefore publishes cells whose
-output area is empty -- which is how qiskit-addon-sqd#427 shipped a guide with three
+output area is empty -- which is how qiskit-sqd#427 shipped a guide with three
 cells missing their output.
 
 Consecutive execution counts are the invariant worth enforcing. Requiring every code

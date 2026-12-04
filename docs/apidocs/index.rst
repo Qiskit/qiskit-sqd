@@ -7,7 +7,7 @@
    generated HTML is available in the Sphinx artifact for downstream ingestion.
 
 **********************************
-``qiskit-addon-sqd`` API reference
+``qiskit-sqd`` API reference
 **********************************
 
 .. toctree::
