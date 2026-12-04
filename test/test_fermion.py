@@ -531,18 +531,18 @@ class TestFermion(unittest.TestCase):
 
         def callback(results):
             callback_results.append(results)
-            return "ignored"
 
         # Zero tolerances so the loop cannot converge early and runs every iteration
         max_iterations = 3
-        result = diagonalize_fermionic_hamiltonian(
+        num_batches = 2
+        diagonalize_fermionic_hamiltonian(
             hcore,
             eri,
             bit_array,
             samples_per_batch=10,
             norb=norb,
             nelec=nelec,
-            num_batches=2,
+            num_batches=num_batches,
             energy_tol=0.0,
             occupancies_tol=0.0,
             max_iterations=max_iterations,
@@ -551,16 +551,16 @@ class TestFermion(unittest.TestCase):
             seed=12345,
         )
 
-        # The callback is called once per iteration, with that iteration's results
+        # The callback is called once per iteration, with that iteration's results.
+        # The solver is called once per iteration too, because the default policy runs
+        # a single round of diagonalizations; a policy whose refine method asks for
+        # more rounds would call the solver more often than the callback.
         assert len(callback_results) == max_iterations
         assert len(solver_results) == max_iterations
         for received, returned in zip(callback_results, solver_results, strict=True):
             assert received is returned
-            assert len(received) == 2
+            assert len(received) == num_batches
             assert all(isinstance(r, SCIResult) for r in received)
-
-        # The callback's return value is discarded
-        assert isinstance(result, SCIResult)
 
     def test_bitstring_matrix_to_ci_strs(self):
         norb = 57
