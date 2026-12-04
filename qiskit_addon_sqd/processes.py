@@ -153,8 +153,8 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
     whichever broadcast the control process issues next is the one they receive.
 
     An exception or return value that ``pickle`` cannot round-trip is replaced by a
-    :class:`RuntimeError` naming its type, raised on every process.  On the control
-    process the original error is chained onto it.
+    :class:`RuntimeError`, raised on every process.  On the control process the
+    original error is chained onto it.
 
     Every process must call this, since it contains collective operations.  It is the
     calling process's rank, not any argument, that decides whether ``func`` runs here.
@@ -204,16 +204,17 @@ def run_on_control_process(func: Callable[_P, _T], /, *args: _P.args, **kwargs: 
                     False,
                     RuntimeError(
                         f"{_type_name(outcome[1])} returned on the control process could "
-                        f"not be sent to the other processes: {exc}"
+                        f"not be sent to the other processes: {_message(exc)}"
                     ),
                 ),
                 protocol=pickle.HIGHEST_PROTOCOL,
             )
 
-    # Every process unpickles the same bytes, the control process included, so a failure
-    # to unpickle happens everywhere or nowhere. A successful outcome therefore gives
-    # every process a copy of the same value, and a failed one gives every process a
-    # copy of the same exception, so a caller's `except` runs on all of them or none.
+    # Every process runs the same code and unpickles the same bytes, the control process
+    # included, so a failure to unpickle happens everywhere or nowhere. A successful
+    # outcome therefore gives every process a copy of the same value, and a failed one
+    # gives every process a copy of the same exception, so a caller's `except` runs on
+    # all of them or none.
     received = _broadcast_bytes(data)
     try:
         ok, payload = pickle.loads(received)
@@ -245,6 +246,18 @@ def _broadcast_bytes(data: bytes | None) -> bytes | bytearray:
     return buf
 
 
+def _message(exc: BaseException) -> str:
+    """Return ``str(exc)``, or a placeholder if that raises.
+
+    On the control process before the broadcast, anything raised strands the other
+    processes, so even a message is read defensively.
+    """
+    try:
+        return str(exc)
+    except Exception:
+        return "<message unavailable>"
+
+
 def _type_name(obj: object) -> str:
     obj_type = type(obj)
     return f"{obj_type.__module__}.{obj_type.__qualname__}"
@@ -266,15 +279,9 @@ def _sendable(exc: BaseException) -> BaseException:
     try:
         pickle.loads(pickle.dumps(exc, protocol=pickle.HIGHEST_PROTOCOL))
     except Exception:
-        # Anything raised here would strand the other processes, so even the message
-        # is read defensively.
-        try:
-            message = str(exc)
-        except Exception:
-            message = "<message unavailable>"
         return RuntimeError(
             f"{_type_name(exc)} raised on the control process could not be sent to the "
-            f"other processes: {message}"
+            f"other processes: {_message(exc)}"
         )
     return exc
 

@@ -180,6 +180,21 @@ def test_control_process_substitutes_a_return_value_pickle_cannot_send(as_rank):
     assert type(sent) is RuntimeError
 
 
+def test_substitute_survives_a_return_value_whose_pickle_error_message_raises(as_rank):
+    class Unpicklable:
+        def __reduce__(self):
+            raise UnprintableError("ignored")
+
+    comm = _FakeComm()
+    as_rank(0, comm)
+    with pytest.raises(RuntimeError, match="<message unavailable>") as info:
+        run_on_control_process(Unpicklable)
+    assert isinstance(info.value.__cause__, UnprintableError)
+    [(ok, sent)] = comm.sent_outcomes()
+    assert not ok
+    assert type(sent) is RuntimeError
+
+
 def test_control_process_reports_a_return_value_pickle_cannot_reconstruct(as_rank):
     as_rank(0, _FakeComm())
     with pytest.raises(RuntimeError, match="could not be unpickled") as info:
