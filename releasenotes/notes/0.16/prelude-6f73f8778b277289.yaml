@@ -1,0 +1,4 @@
+---
+prelude: >
+  This is the first release under the new name, ``qiskit-sqd``.  It was
+  previously released as ``qiskit-addon-sqd``, whose final release is 0.15.0.
