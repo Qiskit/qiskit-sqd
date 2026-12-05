@@ -16,7 +16,7 @@ import unittest
 
 import numpy as np
 import pytest
-from qiskit_addon_sqd.subsampling import (
+from qiskit_sqd.subsampling import (
     partition_subsample,
     postselect_by_hamming_right_and_left,
     subsample,

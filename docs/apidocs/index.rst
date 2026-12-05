@@ -7,16 +7,16 @@
    generated HTML is available in the Sphinx artifact for downstream ingestion.
 
 **********************************
-``qiskit-addon-sqd`` API reference
+``qiskit-sqd`` API reference
 **********************************
 
 .. toctree::
    :maxdepth: 1
 
-   qiskit_addon_sqd.configuration_recovery
-   qiskit_addon_sqd.counts
-   qiskit_addon_sqd.fermion
-   qiskit_addon_sqd.processes
-   qiskit_addon_sqd.qubit
-   qiskit_addon_sqd.subsampling
-   qiskit_addon_sqd.trim
+   qiskit_sqd.configuration_recovery
+   qiskit_sqd.counts
+   qiskit_sqd.fermion
+   qiskit_sqd.processes
+   qiskit_sqd.qubit
+   qiskit_sqd.subsampling
+   qiskit_sqd.trim

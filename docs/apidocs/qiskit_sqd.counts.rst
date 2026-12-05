@@ -1,13 +1,13 @@
 =======================================
-Counts (:mod:`qiskit_addon_sqd.counts`)
+Counts (:mod:`qiskit_sqd.counts`)
 =======================================
 
-.. automodule:: qiskit_addon_sqd.counts
+.. automodule:: qiskit_sqd.counts
    :no-members:
    :no-inherited-members:
    :no-special-members:
 
-.. currentmodule:: qiskit_addon_sqd.counts
+.. currentmodule:: qiskit_sqd.counts
 
 .. autofunction:: counts_to_arrays
 .. autofunction:: generate_counts_uniform
