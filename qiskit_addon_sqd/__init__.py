@@ -14,3 +14,13 @@
 # If we ever publicly expose interfaces users can import from this module,
 # we should set up its RST file.
 """Primary SQD functionality."""
+
+import warnings
+
+warnings.warn(
+    "The qiskit-addon-sqd package has been deprecated upon its final release, "
+    "v0.15.0.  It has been renamed to qiskit-sqd.  Install qiskit-sqd and "
+    "import from qiskit_sqd to receive further updates.",
+    category=DeprecationWarning,
+    stacklevel=2,
+)
