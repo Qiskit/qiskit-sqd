@@ -1363,6 +1363,9 @@ def solve_sci_batch(
 
     Returns:
         The results of the diagonalizations in the subspaces given by ci_strings.
+
+    Raises:
+        ValueError: A subspace has no spin-alpha or no spin-beta CI strings.
     """
     return [
         solve_sci(
@@ -1408,7 +1411,16 @@ def solve_sci(
 
     Returns:
         The diagonalization result.
+
+    Raises:
+        ValueError: The subspace has no spin-alpha or no spin-beta CI strings.
     """
+    strings_a, strings_b = ci_strings
+    if not len(strings_a) or not len(strings_b):
+        raise ValueError(
+            "Cannot diagonalize in an empty subspace: got "
+            f"{len(strings_a)} spin-alpha and {len(strings_b)} spin-beta CI strings."
+        )
     norb, _ = one_body_tensor.shape
 
     myci = fci.selected_ci.SelectedCI()

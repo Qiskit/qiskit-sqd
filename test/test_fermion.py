@@ -1255,6 +1255,23 @@ def test_sci_state_matches_a_recorded_subspace_eigenvector():
     np.testing.assert_allclose(amplitudes, GOLDEN_AMPLITUDES, rtol=0, atol=1e-6)
 
 
+@pytest.mark.parametrize("empty_sector", ["alpha", "beta"])
+def test_solve_sci_rejects_an_empty_subspace(empty_sector):
+    """A subspace with no strings in either sector fails with its own message (#450).
+
+    Without the check, PySCF fails deep inside ``kernel_fixed_space`` with "cannot
+    reshape array of size 0", which names neither the subspace nor the spin sector.
+    """
+    norb, nelec = 4, (2, 2)
+    strings = np.array([0b0011, 0b0101], dtype=np.int64)
+    empty = np.array([], dtype=np.int64)
+    ci_strings = (empty, strings) if empty_sector == "alpha" else (strings, empty)
+    expected = "0 spin-alpha and 2" if empty_sector == "alpha" else "2 spin-alpha and 0"
+
+    with pytest.raises(ValueError, match=f"empty subspace: got {expected}"):
+        solve_sci(ci_strings, np.eye(norb), np.zeros((norb,) * 4), norb=norb, nelec=nelec)
+
+
 @pytest.mark.parametrize("norb", [2, 3, 4, 5, 6])
 def test_antisymmetric_matrix_from_upper_tri(norb):
     """Test that _antisymmetric_matrix_from_upper_tri produces an antisymmetric matrix."""
