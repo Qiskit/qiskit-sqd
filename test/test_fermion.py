@@ -23,8 +23,8 @@ import pytest
 import scipy.linalg
 from pyscf.fci import cistring, spin_square
 from qiskit.primitives import BitArray
-from qiskit_addon_sqd.counts import generate_bit_array_uniform
-from qiskit_addon_sqd.fermion import (
+from qiskit_sqd.counts import generate_bit_array_uniform
+from qiskit_sqd.fermion import (
     SCIResult,
     SCIState,
     StandardPolicy,
@@ -104,7 +104,7 @@ class TestFermion(unittest.TestCase):
         indices_a, indices_b = np.divmod(addresses, dim_b)
         strings_a = [int(s) for s in cistring.addrs2str(norb=norb, nelec=n_alpha, addrs=indices_a)]
         strings_b = [int(s) for s in cistring.addrs2str(norb=norb, nelec=n_beta, addrs=indices_b)]
-        strings = [(sb << norb) + sa for sa, sb in zip(strings_a, strings_b)]
+        strings = [(sb << norb) + sa for sa, sb in zip(strings_a, strings_b, strict=True)]
         bit_array_ground_state = BitArray.from_samples(strings, num_bits=2 * norb)
 
         # Generate random bitstrings
@@ -214,7 +214,7 @@ class TestFermion(unittest.TestCase):
         indices_a, indices_b = np.divmod(addresses, dim_b)
         strings_a = [int(s) for s in cistring.addrs2str(norb=norb, nelec=n_alpha, addrs=indices_a)]
         strings_b = [int(s) for s in cistring.addrs2str(norb=norb, nelec=n_beta, addrs=indices_b)]
-        strings = [(sb << norb) + sa for sa, sb in zip(strings_a, strings_b)]
+        strings = [(sb << norb) + sa for sa, sb in zip(strings_a, strings_b, strict=True)]
         bit_array_ground_state = BitArray.from_samples(strings, num_bits=2 * norb)
 
         # Generate random bitstrings
@@ -490,6 +490,78 @@ class TestFermion(unittest.TestCase):
         np.testing.assert_array_equal(result1.sci_state.ci_strs_a, result2.sci_state.ci_strs_a)
         np.testing.assert_allclose(result1.sci_state.ci_strs_b, result2.sci_state.ci_strs_b)
 
+    def test_diagonalize_fermionic_hamiltonian_callback(self):
+        """Test the callback is called once per iteration with that iteration's results."""
+        # Build N2 molecule
+        mol = pyscf.gto.Mole()
+        mol.build(
+            atom=[["N", (0, 0, 0)], ["N", (1.0, 0, 0)]],
+            basis="sto-6g",
+            symmetry="Dooh",
+        )
+
+        # Define active space
+        n_frozen = 2
+        active_space = range(n_frozen, mol.nao_nr())
+
+        # Get molecular integrals
+        scf = pyscf.scf.RHF(mol).run()
+        norb = len(active_space)
+        n_electrons = int(sum(scf.mo_occ[active_space]))
+        n_alpha = (n_electrons + mol.spin) // 2
+        n_beta = (n_electrons - mol.spin) // 2
+        nelec = (n_alpha, n_beta)
+        cas = pyscf.mcscf.CASCI(scf, norb, nelec)
+        mo = cas.sort_mo(active_space, base=0)
+        hcore, _ = cas.get_h1cas(mo)
+        eri = pyscf.ao2mo.restore(1, cas.get_h2cas(mo), norb)
+
+        # Generate random bitstrings
+        bit_array = generate_bit_array_uniform(2_000, 2 * norb, rand_seed=self.rng)
+
+        # Record what the solver returns in each iteration, and what the callback receives
+        solver_results = []
+
+        def sci_solver(ci_strings, one_body_tensor, two_body_tensor, norb, nelec):
+            results = solve_sci_batch(ci_strings, one_body_tensor, two_body_tensor, norb, nelec)
+            solver_results.append(results)
+            return results
+
+        callback_results = []
+
+        def callback(results):
+            callback_results.append(results)
+
+        # Zero tolerances so the loop cannot converge early and runs every iteration
+        max_iterations = 3
+        num_batches = 2
+        diagonalize_fermionic_hamiltonian(
+            hcore,
+            eri,
+            bit_array,
+            samples_per_batch=10,
+            norb=norb,
+            nelec=nelec,
+            num_batches=num_batches,
+            energy_tol=0.0,
+            occupancies_tol=0.0,
+            max_iterations=max_iterations,
+            sci_solver=sci_solver,
+            callback=callback,
+            seed=12345,
+        )
+
+        # The callback is called once per iteration, with that iteration's results.
+        # The solver is called once per iteration too, because the default policy runs
+        # a single round of diagonalizations; a policy whose refine method asks for
+        # more rounds would call the solver more often than the callback.
+        assert len(callback_results) == max_iterations
+        assert len(solver_results) == max_iterations
+        for received, returned in zip(callback_results, solver_results, strict=True):
+            assert received is returned
+            assert len(received) == num_batches
+            assert all(isinstance(r, SCIResult) for r in received)
+
     def test_bitstring_matrix_to_ci_strs(self):
         norb = 57
         bitstring = "001111101111111110110001011101100001010000100101100001010"
@@ -649,7 +721,7 @@ def test_solver_supplied_carryover_ignores_carryover_threshold():
     # solver's carryover is used verbatim.
     assert energies[0] == energies[1]
     assert len(records[0]) == len(records[1])
-    for (a1, b1), (a2, b2) in zip(records[0], records[1]):
+    for (a1, b1), (a2, b2) in zip(records[0], records[1], strict=True):
         np.testing.assert_array_equal(a1, a2)
         np.testing.assert_array_equal(b1, b2)
 
@@ -664,7 +736,7 @@ def test_no_sci_state_and_no_carryover_raises():
 
     # The integrals are unused here, as they are in the Fulqrum and SBD solvers, which
     # hold the Hamiltonian in their own format. See
-    # https://github.com/Qiskit/qiskit-addon-sqd/issues/312.
+    # https://github.com/Qiskit/qiskit-sqd/issues/312.
     def solver(ci_strings, _one_body_tensor, _two_body_tensor, norb, _nelec):
         return [
             SCIResult(
@@ -743,21 +815,22 @@ def test_sci_state_save_load(tmp_path):
     assert loaded_state.nelec == sci_state.nelec
 
 
-def test_batch_to_ci_strings_ranks_by_sample_count():
-    """Strings are returned by descending number of times sampled, carryover first."""
+def test_batch_to_ci_strings_unweighted_ranks_by_occurrence():
+    """Without probabilities, strings are ranked by occurrences across distinct batch rows."""
     norb = 3
     # Beta is the left half of a row, alpha the right half, and rows are MSB-first.
     a1, a2 = [True, True, False], [True, False, True]  # 0b110, 0b101
     b1, b2 = [False, True, True], [True, True, False]  # 0b011, 0b110
-    batch = np.array([b1 + a1, b1 + a1, b2 + a2])
-    # Alpha 0b110 sampled twice, 0b101 once. Beta 0b011 twice, 0b110 once.
+    # All 3 rows are distinct; a2 and b1 each appear in two rows while a1 and b2 appear in one.
+    batch = np.array([b1 + a1, b1 + a2, b2 + a2])
+    # Alpha 0b101 (a2) appears twice, 0b110 (a1) once. Beta 0b011 (b1) twice, 0b110 (b2) once.
     strs_a, strs_b = batch_to_ci_strings(batch, norb)
-    assert list(strs_a) == [0b110, 0b101]
+    assert list(strs_a) == [0b101, 0b110]
     assert list(strs_b) == [0b011, 0b110]
 
-    # Carryover strings come first, in the order given, regardless of sample counts.
-    strs_a, _ = batch_to_ci_strings(batch, norb, np.array([0b101, 0b011]), np.array([]))
-    assert list(strs_a) == [0b101, 0b011, 0b110, 0b101]
+    # Carryover strings come first, in the order given, regardless of occurrence counts.
+    strs_a, _ = batch_to_ci_strings(batch, norb, np.array([0b110, 0b011]), np.array([]))
+    assert list(strs_a) == [0b110, 0b011, 0b101, 0b110]
 
 
 def test_batch_to_ci_strings_symmetrize_spin_ranks_across_sectors():
@@ -776,6 +849,86 @@ def test_batch_to_ci_strings_symmetrize_spin_ranks_across_sectors():
     assert strs_a is strs_b
     assert next(iter(strs_a)) == 0b110
     assert set(strs_a) == {0b110, 0b101, 0b011}
+
+
+def test_batch_to_ci_strings_ranks_by_probabilities():
+    """When probabilities are given, strings are ranked by summed probability."""
+    norb = 3
+    # a1 appears in 1 bitstring with high probability (0.9);
+    # a2 appears in 2 bitstrings with lower total probability (0.05 + 0.05 = 0.1).
+    a1, a2 = [True, True, False], [True, False, True]  # 0b110, 0b101
+    b1, b2, b3 = (
+        [False, True, True],
+        [True, True, False],
+        [True, False, True],
+    )  # 0b011, 0b110, 0b101
+    batch = np.array([b1 + a1, b2 + a2, b3 + a2])
+    probs = np.array([0.9, 0.06, 0.04])
+
+    # Without probabilities, a2 (2 occurrences) ranks ahead of a1 (1 occurrence).
+    strs_a, _ = batch_to_ci_strings(batch, norb)
+    assert list(strs_a) == [0b101, 0b110]
+
+    # With probabilities, a1 (prob 0.9) ranks ahead of a2 (prob 0.1).
+    strs_a, strs_b = batch_to_ci_strings(batch, norb, probabilities=probs)
+    assert list(strs_a) == [0b110, 0b101]
+    assert list(strs_b) == [0b011, 0b110, 0b101]
+
+    # Length mismatch raises ValueError.
+    with pytest.raises(ValueError, match="The number of probabilities"):
+        batch_to_ci_strings(batch, norb, probabilities=np.array([0.5, 0.5]))
+
+
+def test_batch_to_ci_strings_symmetrize_spin_ranks_by_probabilities():
+    """With symmetrize_spin and probabilities, ranking is by combined probability."""
+    norb = 3
+    a1, a2 = [True, True, False], [True, False, True]  # 0b110, 0b101
+    b1, b2 = [True, False, True], [False, True, True]  # 0b101, 0b011
+    batch = np.array([b1 + a1, b2 + a2])
+    # Row 0 (prob 0.2): beta=0b101, alpha=0b110
+    # Row 1 (prob 0.8): beta=0b011, alpha=0b101
+    # Combined weights:
+    # 0b101: 0.2 (from beta) + 0.8 (from alpha) = 1.0 -> ranks 1st
+    # 0b011: 0.8 (from beta) = 0.8 -> ranks 2nd
+    # 0b110: 0.2 (from alpha) = 0.2 -> ranks 3rd
+    probs = np.array([0.2, 0.8])
+    strs_a, strs_b = batch_to_ci_strings(batch, norb, probabilities=probs, symmetrize_spin=True)
+    assert strs_a is strs_b
+    assert list(strs_a) == [0b101, 0b011, 0b110]
+
+
+def test_max_dim_truncation_ranks_by_sample_frequency():
+    """max_dim keeps strings with highest sample frequency, not distinct partner counts (#396)."""
+    norb, nelec = 4, (1, 1)
+    rng = np.random.default_rng(0)
+    h1 = rng.normal(size=(norb, norb))
+    h1 = h1 + h1.T
+    h2 = np.zeros((norb,) * 4)
+
+    def bs(a, b):  # bitstring = [beta | alpha], orbital 0 rightmost
+        return format(b, f"0{norb}b") + format(a, f"0{norb}b")
+
+    counts = {
+        bs(0b0001, 0b0001): 9000,  # alpha=0001: 9000 shots, one beta partner
+        bs(0b0010, 0b0001): 10,  # alpha=0010: 30 shots, three beta partners
+        bs(0b0010, 0b0010): 10,
+        bs(0b0010, 0b0100): 10,
+    }
+    bit_array = BitArray.from_counts(counts, num_bits=2 * norb)
+
+    result = diagonalize_fermionic_hamiltonian(
+        h1,
+        h2,
+        bit_array,
+        samples_per_batch=100,
+        norb=norb,
+        nelec=nelec,
+        max_iterations=1,
+        max_dim=(1, 3),
+        seed=0,
+    )
+    # alpha=0001 (int 1) must be kept over alpha=0010 (int 2)
+    assert [int(x) for x in result.sci_state.ci_strs_a] == [1]
 
 
 def test_default_policy_matches_omitting_it():
@@ -1100,6 +1253,23 @@ def test_sci_state_matches_a_recorded_subspace_eigenvector():
     amplitudes = result.sci_state.amplitudes
     amplitudes = amplitudes * np.sign(amplitudes[0, 0])
     np.testing.assert_allclose(amplitudes, GOLDEN_AMPLITUDES, rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize("empty_sector", ["alpha", "beta"])
+def test_solve_sci_rejects_an_empty_subspace(empty_sector):
+    """A subspace with no strings in either sector fails with its own message (#450).
+
+    Without the check, PySCF fails deep inside ``kernel_fixed_space`` with "cannot
+    reshape array of size 0", which names neither the subspace nor the spin sector.
+    """
+    norb, nelec = 4, (2, 2)
+    strings = np.array([0b0011, 0b0101], dtype=np.int64)
+    empty = np.array([], dtype=np.int64)
+    ci_strings = (empty, strings) if empty_sector == "alpha" else (strings, empty)
+    expected = "0 spin-alpha and 2" if empty_sector == "alpha" else "2 spin-alpha and 0"
+
+    with pytest.raises(ValueError, match=f"empty subspace: got {expected}"):
+        solve_sci(ci_strings, np.eye(norb), np.zeros((norb,) * 4), norb=norb, nelec=nelec)
 
 
 @pytest.mark.parametrize("norb", [2, 3, 4, 5, 6])

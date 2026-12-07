@@ -25,7 +25,7 @@
 
 namespace nb = nanobind;
 
-using qiskit_addon_sqd_accel::DynamicBitset;
+using qiskit_sqd_accel::DynamicBitset;
 
 namespace
 {

@@ -29,7 +29,7 @@ from ._coheriq_domain import _domain
 
 # Leaves __version__ unbound when running from an uninstalled source tree.
 with contextlib.suppress(PackageNotFoundError):
-    __version__ = version("qiskit-addon-sqd")
+    __version__ = version("qiskit-sqd")
 
 # Registration is only possible while the domain is under construction, so this
 # has to come after every import above.

@@ -12,21 +12,21 @@
 
 """The ``sqd-hpc`` acceleration engine: a compiled C++/nanobind backend.
 
-Entry-point target for ``coheriq.engines.qiskit_addon_sqd:sqd-hpc``.  On import
+Entry-point target for ``coheriq.engines.qiskit_sqd:sqd-hpc``.  On import
 it registers a compiled implementation of ``recover_configurations`` (backed by
 the C++ implementation in qiskit-addon-sqd-hpc) with coheriq, then materializes
-the engine.  The heavy lifting lives in the compiled :mod:`qiskit_addon_sqd._accel`
+the engine.  The heavy lifting lives in the compiled :mod:`qiskit_sqd._accel`
 extension; this module only wires it into coheriq.
 
-Kept out of the package ``__init__`` so that importing ``qiskit_addon_sqd`` has
+Kept out of the package ``__init__`` so that importing ``qiskit_sqd`` has
 no side effect -- only loading this entry-point module registers the engine, and
-only when coheriq loads it via ``coheriq.enable_engine("qiskit_addon_sqd",
-"sqd-hpc")`` (or the ``QISKIT_ADDON_SQD_ENGINE=sqd-hpc`` environment variable).
+only when coheriq loads it via ``coheriq.enable_engine("qiskit_sqd",
+"sqd-hpc")`` (or the ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable).
 
 This engine is only advertised by distributions that ship the compiled
-:mod:`qiskit_addon_sqd._accel` extension.  The universal (``py3-none-any``) wheel
+:mod:`qiskit_sqd._accel` extension.  The universal (``py3-none-any``) wheel
 does not, so it declares no entry point for ``sqd-hpc`` and
-``coheriq.enable_engine("qiskit_addon_sqd", "sqd-hpc")`` raises
+``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` raises
 :class:`~coheriq.CoheriqEngineNotFoundError` there -- the engine genuinely is not
 available in that installation.  ``recover_configurations`` keeps working via the
 pure-Python default.
@@ -41,13 +41,13 @@ from coheriq import AccelerationEngine
 
 # Importing the package guarantees the domain is registered and materialized
 # before we construct the engine below (the engine looks the domain up by name).
-import qiskit_addon_sqd  # noqa: F401  pylint: disable=unused-import
+import qiskit_sqd  # noqa: F401  pylint: disable=unused-import
 
 # Reason for type: ignore: _accel is a compiled extension module, so it is
 # absent from a source checkout and mypy cannot see it.
 from . import _accel  # type: ignore[attr-defined]
 
-_engine = AccelerationEngine("qiskit_addon_sqd", "sqd-hpc")
+_engine = AccelerationEngine("qiskit_sqd", "sqd-hpc")
 
 
 @_engine.override(name="recover_configurations")
@@ -62,7 +62,7 @@ def recover_configurations(
     """Refine bitstrings via the compiled qiskit-addon-sqd-hpc implementation.
 
     This mirrors the public
-    :func:`~qiskit_addon_sqd.configuration_recovery.recover_configurations` and
+    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` and
     is dispatched to in its place when the ``sqd-hpc`` engine is active.  It
     handles the same argument validation and the deprecated 1D-occupancies form,
     then hands the work to the C++ extension.

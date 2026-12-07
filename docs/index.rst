@@ -6,7 +6,7 @@ This package implements sample-based quantum diagonalization (SQD) --- a techniq
 
 SQD-based workflows involve first preparing one or more quantum states on a quantum device and sampling from them. Then, classical distributed computing is used to process those noisy samples. This processing occurs iteratively in two steps: first, a configuration recovery step corrects noisy samples using information about the input problem; second, the Hamiltonian is projected and diagonalized in the subspace spanned by those samples. These steps are repeated self-consistently until convergence. The result is an approximated lowest eigenvalue (energy) and lowest energy eigenstate of a given Hamiltonian. SQD is robust to samples corrupted by quantum noise; in fact, as long as a useful signal can be retrieved out of the quantum computer, the outcome of SQD will be insensitive to noisy bitstrings.
 
-``qiskit-addon-sqd`` can be used to classically process samples drawn from a variety of quantum circuits in practice. For example:
+``qiskit-sqd`` can be used to classically process samples drawn from a variety of quantum circuits in practice. For example:
 
     1. A variational circuit ansatz with parameters chosen such that sampling the circuit produces electronic configurations on which the target wavefunction (for example, the ground state) has significant support. This is appealing for chemistry applications where Hamiltonians can have millions of interaction terms `[1] <references_>`__. For an example of this approach applied to chemistry using an LUCJ circuit, see the `tutorial for approximating the ground state energy of the N2 molecule <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization>`__.
 
@@ -44,7 +44,7 @@ System sizes and computational requirements
 
 The computational cost of SQD is dominated by the eigenstate solver calls. At each step of the self-consistent configuration recovery iteration, `n_batches` of eigenstate solver calls are performed. The different calls are embarrassingly parallel. In this `tutorial <https://quantum.cloud.ibm.com/docs/tutorials/sample-based-quantum-diagonalization>`_, those calls are inside a `for` loop. **It is highly recommended to perform these calls in parallel**.
 
-The :func:`qiskit_addon_sqd.fermion.solve_fermion` function is multithreaded and capable of handling systems with ~25 spacial orbitals and ~10 electrons with subspace dimensions of ~$10^7$, using ~10-30 cores.
+The :func:`qiskit_sqd.fermion.solve_fermion` function is multithreaded and capable of handling systems with ~25 spacial orbitals and ~10 electrons with subspace dimensions of ~$10^7$, using ~10-30 cores.
 
 Choosing subspace dimensions
 """"""""""""""""""""""""""""
@@ -54,7 +54,7 @@ The choice of the subspace dimension affects the accuracy and runtime of the eig
 Bounding the subspace dimension
 """""""""""""""""""""""""""""""
 
-The ``samples_per_batch`` argument of :func:`qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` sets the number of bitstrings contained in each batch, and thereby controls the subspace dimension indirectly: in the case of quantum chemistry applications, its value sets an upper bound to the subspace dimension. The dimension that actually results depends on how many of the sampled bitstrings are distinct, and it grows over the course of the self-consistent configuration recovery iterations, so it is not known in advance. See this `example <guides/select_open_closed_shell.ipynb>`_ for more details.
+The ``samples_per_batch`` argument of :func:`qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` sets the number of bitstrings contained in each batch, and thereby controls the subspace dimension indirectly: in the case of quantum chemistry applications, its value sets an upper bound to the subspace dimension. The dimension that actually results depends on how many of the sampled bitstrings are distinct, and it grows over the course of the self-consistent configuration recovery iterations, so it is not known in advance. See this `example <guides/select_open_closed_shell.ipynb>`_ for more details.
 
 The ``max_dim`` argument of the same function bounds the dimension directly, by limiting the number of CI strings retained in each spin sector. Since the subspace is spanned by the Cartesian product of the two spin sectors, ``max_dim=d`` caps the subspace dimension at ``d**2``, while a tuple ``max_dim=(d_a, d_b)`` limits the spin-alpha and spin-beta sectors separately, capping the subspace dimension at ``d_a * d_b`` (with ``symmetrize_spin=True``, the two limits must be equal). When a batch yields more CI strings than the limit allows, the strings requested through ``include_configurations`` and those carried over from the previous iteration are retained preferentially, and the remaining slots are filled with the most frequently sampled strings. Because it caps the size of the largest diagonalization that the eigenstate solver will be asked to perform, ``max_dim`` is a convenient way to keep the solver within a runtime and memory budget. See this `guide <guides/choose_subspace_dimension.ipynb>`_ for more details.
 
@@ -66,23 +66,23 @@ The projection and diagonalization steps are performed by a classical solver. We
 Trim SQD
 """"""""
 
-Standard SQD diagonalizes each subsampled batch independently and keeps the best result, so the number of configurations it can consider is limited to what one affordable subspace can hold. **Trim SQD** instead partitions the bitstrings into batches, performs an intermediate diagonalization of each batch, then performs a larger diagonalization using the highest-weight determinants from each partition. This method is based on joint research from the Cleveland Clinic Foundation, RIKEN, and IBM `[7] <references_>`__, and can be enabled by passing a :class:`~qiskit_addon_sqd.trim.TrimPolicy` object to the :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` function.
+Standard SQD diagonalizes each subsampled batch independently and keeps the best result, so the number of configurations it can consider is limited to what one affordable subspace can hold. **Trim SQD** instead partitions the bitstrings into batches, performs an intermediate diagonalization of each batch, then performs a larger diagonalization using the highest-weight determinants from each partition. This method is based on joint research from the Cleveland Clinic Foundation, RIKEN, and IBM `[7] <references_>`__, and can be enabled by passing a :class:`~qiskit_sqd.trim.TrimPolicy` object to the :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` function.
 
 Contributing
 ------------
 
-The source code is available `on GitHub <https://github.com/Qiskit/qiskit-addon-sqd>`_.
+The source code is available `on GitHub <https://github.com/Qiskit/qiskit-sqd>`_.
 
-The developer guide is located at `CONTRIBUTING.md <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CONTRIBUTING.md>`_
+The developer guide is located at `CONTRIBUTING.md <https://github.com/Qiskit/qiskit-sqd/blob/main/CONTRIBUTING.md>`_
 in the root of this project's repository.
 By participating, you are expected to uphold Qiskit's `code of conduct <https://github.com/Qiskit/qiskit/blob/main/CODE_OF_CONDUCT.md>`_.
 
-We use `GitHub issues <https://github.com/Qiskit/qiskit-addon-sqd/issues/new/choose>`_ for tracking requests and bugs.
+We use `GitHub issues <https://github.com/Qiskit/qiskit-sqd/issues/new/choose>`_ for tracking requests and bugs.
 
 Citing this package
 -------------------
 
-If you use this package in your research, use the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`__ file in this project's repository to cite the appropriate reference(s).
+If you use this package in your research, use the `CITATION.bib <https://github.com/Qiskit/qiskit-sqd/blob/main/CITATION.bib>`__ file in this project's repository to cite the appropriate reference(s).
 
 Acknowledgements
 ----------------
@@ -92,14 +92,14 @@ configuration recovery loop that trims determinants based on intermediate
 diagonalization results. The implementation is based on joint research from
 the Cleveland Clinic Foundation, RIKEN, and IBM. If you use this feature in
 your research, please also use the citation for the paper, which can be found
-in the `CITATION.bib <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/CITATION.bib>`__
+in the `CITATION.bib <https://github.com/Qiskit/qiskit-sqd/blob/main/CITATION.bib>`__
 file with citation key ``merz2026crossing``. An implementation of the full workflow
 from that paper is expected to be available on GitHub soon.
 
 License
 -------
 
-`Apache License 2.0 <https://github.com/Qiskit/qiskit-addon-sqd/blob/main/LICENSE.txt>`_
+`Apache License 2.0 <https://github.com/Qiskit/qiskit-sqd/blob/main/LICENSE.txt>`_
 
 Deprecation Policy
 ------------------
@@ -148,7 +148,7 @@ References
    Documentation home <self>
    Installation instructions <install>
    Guides <guides/overview>
-   GitHub <https://github.com/Qiskit/qiskit-addon-sqd>
+   GitHub <https://github.com/Qiskit/qiskit-sqd>
 
 .. toctree::
    :hidden:

@@ -13,7 +13,7 @@
 """Build backend: declare coheriq engine entry points per built distribution.
 
 A thin wrapper around scikit-build-core.  The engines this package *can* provide
-are declared in ``[tool.qiskit-addon-sqd]``, and an engine's entry point is written
+are declared in ``[tool.qiskit-sqd]``, and an engine's entry point is written
 into a
 distribution only when that distribution actually ships the compiled extension
 the engine needs.  The universal (``py3-none-any``) wheel, built with
@@ -36,7 +36,7 @@ was invoked -- locally, in CI, or from an sdist.
 
 PEP 621 treats ``entry-points`` as an *extendable* field: a backend may add
 entries but must not remove statically declared ones.  So engines are declared
-in ``[tool.qiskit-addon-sqd]`` and *added* here, rather than declared in
+in ``[tool.qiskit-sqd]`` and *added* here, rather than declared in
 ``[project.entry-points]`` and stripped; that is the direction a future
 standardised mechanism could express.
 
@@ -55,7 +55,7 @@ extension exists and whether the engine can be advertised.  Hence the
 ``sqd_``-prefixed name and the ``comment`` field in the payload, which keep a
 reader who meets the file first from taking it for something general.
 
-The ``[tool.qiskit-addon-sqd]`` table is named on the same reasoning.  The schema
+The ``[tool.qiskit-sqd]`` table is named on the same reasoning.  The schema
 it holds is ours: coheriq neither defines nor reads it, only this backend does.
 Calling it ``[tool.coheriq]`` would imply coheriq owns the schema, and would take
 a name coheriq should keep for one of its own if this is ever generalized
@@ -104,18 +104,18 @@ BUILD_INFO_SCHEMA = 1
 
 
 def _declaration(source_dir="."):
-    """Read ``[tool.qiskit-addon-sqd]`` from pyproject.toml.
+    """Read ``[tool.qiskit-sqd]`` from pyproject.toml.
 
     PEP 517 requires the frontend to call build hooks with the source tree as
     the current directory, which is the same contract scikit-build-core itself
     relies on to find ``pyproject.toml``.
     """
     with open(Path(source_dir) / "pyproject.toml", "rb") as f:
-        return tomllib.load(f).get("tool", {}).get("qiskit-addon-sqd", {})
+        return tomllib.load(f).get("tool", {}).get("qiskit-sqd", {})
 
 
 def _check(decl):
-    """Reject a structurally malformed ``[tool.qiskit-addon-sqd]`` declaration.
+    """Reject a structurally malformed ``[tool.qiskit-sqd]`` declaration.
 
     Only the shape is checked, not the meaning.  Whether ``domain`` names the
     domain this package actually registers cannot be settled here: the domain is
@@ -126,13 +126,13 @@ def _check(decl):
     """
     if not decl.get("domain") or not isinstance(decl["domain"], str):
         raise ValueError(
-            "[tool.qiskit-addon-sqd] declares engines but no 'domain'; it must name "
+            "[tool.qiskit-sqd] declares engines but no 'domain'; it must name "
             "the coheriq acceleration domain whose engines these are"
         )
     for engine, spec in decl["engines"].items():
         if not isinstance(spec.get("target"), str):
             raise ValueError(
-                f"[tool.qiskit-addon-sqd.engines.{engine}] has no 'target' module to import"
+                f"[tool.qiskit-sqd.engines.{engine}] has no 'target' module to import"
             )
 
 
@@ -180,7 +180,7 @@ def _build_info(decl, provided, absent):
             "Build-time record of the coheriq engines bundled with this "
             "distribution, and whether this build can provide each one.  coheriq "
             "discovers engines through entry points; this file is not that "
-            "mechanism and is specific to qiskit-addon-sqd."
+            "mechanism and is specific to qiskit-sqd."
         ),
         "schema": BUILD_INFO_SCHEMA,
         "domain": decl["domain"],

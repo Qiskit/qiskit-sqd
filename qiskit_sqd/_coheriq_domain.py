@@ -16,7 +16,7 @@ This package is a coheriq *domain*: it marks certain functions as candidates for
 acceleration and ships a pure-Python default implementation.  An engine (the
 ``sqd-hpc`` engine defined in this same package) can replace them with a compiled
 implementation, selected via ``coheriq.enable_engine`` or the
-``QISKIT_ADDON_SQD_ENGINE`` environment variable.
+``QISKIT_SQD_ENGINE`` environment variable.
 
 The domain lives here rather than in ``__init__.py`` so that the modules defining
 candidates can reach it without importing the package they belong to.  This
@@ -30,5 +30,5 @@ after every module carrying an ``@_acceleration_candidate`` has been imported;
 
 from coheriq import AccelerationDomain
 
-_domain = AccelerationDomain("qiskit_addon_sqd", env_prefix="QISKIT_ADDON_SQD")
+_domain = AccelerationDomain("qiskit_sqd", env_prefix="QISKIT_SQD")
 _acceleration_candidate = _domain.acceleration_candidate

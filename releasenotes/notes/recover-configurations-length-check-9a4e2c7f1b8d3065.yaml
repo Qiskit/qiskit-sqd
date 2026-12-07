@@ -1,0 +1,4 @@
+---
+fixes:
+  - |
+    :func:`.recover_configurations` now raises a ``ValueError`` when the length of ``probabilities`` differs from the number of rows in ``bitstring_matrix``. Previously, the extra elements of the longer input were silently dropped, and the renormalized output probabilities concealed the loss.

@@ -15,7 +15,7 @@
 import unittest
 
 import pytest
-from qiskit_addon_sqd.counts import (
+from qiskit_sqd.counts import (
     counts_to_arrays,
     generate_counts_bipartite_hamming,
     generate_counts_uniform,

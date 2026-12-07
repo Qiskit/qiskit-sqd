@@ -12,7 +12,7 @@
 
 """Tests that the installed metadata agrees with what the installation ships.
 
-The ``sqd-hpc`` engine needs the compiled ``qiskit_addon_sqd._accel`` extension.
+The ``sqd-hpc`` engine needs the compiled ``qiskit_sqd._accel`` extension.
 Its entry point is added by the build backend (``tools/_sqd_build.py``) only to
 distributions that ship the extension, so that a distribution never advertises an
 engine it cannot run.  These tests check that invariant against the *installed*
@@ -23,16 +23,16 @@ import json
 import unittest
 from importlib.metadata import PackageNotFoundError, distribution, entry_points
 
-DOMAIN = "qiskit_addon_sqd"
+DOMAIN = "qiskit_sqd"
 ENGINE = "sqd-hpc"
 GROUP = f"coheriq.engines.{DOMAIN}"
 EXTENSION_SUFFIXES = (".so", ".pyd", ".dylib")
 
 
 def _distribution():
-    """The installed qiskit-addon-sqd distribution, or None if there is none."""
+    """The installed qiskit-sqd distribution, or None if there is none."""
     try:
-        return distribution("qiskit-addon-sqd")
+        return distribution("qiskit-sqd")
     except PackageNotFoundError:
         return None
 
@@ -42,7 +42,7 @@ def _accel_shipped(dist):
 
     This asks the *distribution's* file list rather than importing or using
     ``find_spec``.  Both of those resolve against ``sys.path``, and pytest runs
-    with the source tree first on it, so the uncompiled ``qiskit_addon_sqd/``
+    with the source tree first on it, so the uncompiled ``qiskit_sqd/``
     directory in the repository shadows an installed compiled copy -- which would
     compare this installation's metadata against a different tree entirely.
     """
@@ -63,7 +63,7 @@ class TestEnginePackaging(unittest.TestCase):
         """An engine is advertised if and only if its extension is available."""
         dist = _distribution()
         if dist is None:
-            self.skipTest("qiskit-addon-sqd is not installed as a distribution")
+            self.skipTest("qiskit-sqd is not installed as a distribution")
         if dist.files is None:
             self.skipTest("this installation does not record a file list")
         self.assertEqual(
@@ -79,13 +79,13 @@ class TestEnginePackaging(unittest.TestCase):
         if not _engine_advertised():
             self.skipTest("this installation does not provide the sqd-hpc engine")
         (ep,) = (ep for ep in entry_points(group=GROUP) if ep.name == ENGINE)
-        self.assertEqual(ep.value, "qiskit_addon_sqd._sqd_hpc_engine")
+        self.assertEqual(ep.value, "qiskit_sqd._sqd_hpc_engine")
 
     def test_build_info_agrees_with_the_entry_points(self):
         """``sqd_engine_build_info.json`` records the same availability."""
         dist = _distribution()
         if dist is None:
-            self.skipTest("qiskit-addon-sqd is not installed as a distribution")
+            self.skipTest("qiskit-sqd is not installed as a distribution")
         raw = dist.read_text("sqd_engine_build_info.json")
         if raw is None:
             # An editable install made by an older backend, or a tree on sys.path

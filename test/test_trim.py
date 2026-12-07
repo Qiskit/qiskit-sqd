@@ -16,16 +16,17 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from qiskit_addon_sqd.counts import generate_bit_array_uniform
-from qiskit_addon_sqd.fermion import (
+from qiskit.primitives import BitArray
+from qiskit_sqd.counts import generate_bit_array_uniform
+from qiskit_sqd.fermion import (
     SCIResult,
     StandardPolicy,
     SubspacePolicy,
     diagonalize_fermionic_hamiltonian,
     solve_sci_batch,
 )
-from qiskit_addon_sqd.subsampling import partition_subsample
-from qiskit_addon_sqd.trim import TrimPolicy
+from qiskit_sqd.subsampling import partition_subsample
+from qiskit_sqd.trim import TrimPolicy
 
 
 def _hubbard_integrals(norb: int, u: float = 2.0):
@@ -74,11 +75,12 @@ def test_trim_policy_partitions_its_batches():
     original = partition_subsample
 
     def spy_partition(*args, **kwargs):
-        batches = original(*args, **kwargs)
+        result = original(*args, **kwargs)
+        batches = result[0] if kwargs.get("return_probabilities") else result
         seen.extend(batches)
-        return batches
+        return result
 
-    import qiskit_addon_sqd.trim as trim_module
+    import qiskit_sqd.trim as trim_module
 
     trim_module.partition_subsample = spy_partition
     try:
@@ -384,3 +386,109 @@ def test_merged_subspace_is_spin_symmetric():
     )
 
     assert not violations, f"subspaces with unequal spin sectors: {violations}"
+
+
+def test_trim_policy_ranks_by_sample_frequency():
+    """TrimPolicy respects sample frequency when truncating to max_dim (#396)."""
+    norb, nelec = 4, (1, 1)
+    rng = np.random.default_rng(0)
+    h1 = rng.normal(size=(norb, norb))
+    h1 = h1 + h1.T
+    h2 = np.zeros((norb,) * 4)
+
+    def bs(a, b):
+        return format(b, f"0{norb}b") + format(a, f"0{norb}b")
+
+    counts = {
+        bs(0b0001, 0b0001): 9000,
+        bs(0b0010, 0b0001): 10,
+        bs(0b0010, 0b0010): 10,
+        bs(0b0010, 0b0100): 10,
+    }
+    bit_array = BitArray.from_counts(counts, num_bits=2 * norb)
+
+    result = diagonalize_fermionic_hamiltonian(
+        h1,
+        h2,
+        bit_array,
+        samples_per_batch=100,
+        norb=norb,
+        nelec=nelec,
+        max_iterations=1,
+        max_dim=(1, 3),
+        seed=0,
+        policy=TrimPolicy(),
+    )
+    assert [int(x) for x in result.sci_state.ci_strs_a] == [1]
+
+
+def test_trim_policy_rejects_fewer_bitstrings_than_batches():
+    """With fewer bitstrings than batches, some batch would be empty, so it raises (#450).
+
+    The pool is dealt round-robin, so three bitstrings among five batches would leave two
+    of them empty. On the first iteration there is no carryover to fill them, and the
+    solver used to receive empty subspaces and fail inside PySCF. The error has to come
+    before any diagonalization, and only when a batch would actually be empty.
+    """
+    norb, nelec = 4, (2, 2)
+    one_body, two_body = _hubbard_integrals(norb)
+    # The right half of each key holds the alpha occupations.
+    counts = {"00110011": 90, "00110101": 6, "01010011": 4}
+    bit_array = BitArray.from_counts(counts, num_bits=2 * norb)
+    calls: list[int] = []
+
+    def spy(ci_strings, *args, **kwargs):
+        calls.append(len(ci_strings))
+        return solve_sci_batch(ci_strings, *args, **kwargs)
+
+    def run(num_batches):
+        return diagonalize_fermionic_hamiltonian(
+            one_body,
+            two_body,
+            bit_array,
+            samples_per_batch=10,
+            norb=norb,
+            nelec=nelec,
+            num_batches=num_batches,
+            max_iterations=2,
+            policy=TrimPolicy(),
+            sci_solver=spy,
+            seed=0,
+        )
+
+    with pytest.raises(ValueError, match=r"has 3 bitstrings to divide among num_batches=5"):
+        run(num_batches=5)
+    assert not calls, "the error should come before any diagonalization"
+
+    # One bitstring per batch is enough.
+    result = run(num_batches=3)
+    assert np.isfinite(result.energy)
+    assert calls[0] == 3
+
+
+def test_trim_policy_with_no_bitstrings_suggests_no_remedy():
+    """With no bitstrings at all, the error does not suggest a num_batches that cannot work.
+
+    This is reachable only through ``initial_occupancies``, which skips the up-front check
+    for valid samples, with an empty bit array. Lowering num_batches to zero is not
+    allowed, and StandardPolicy has nothing to draw from either.
+    """
+    norb, nelec = 4, (2, 2)
+    one_body, two_body = _hubbard_integrals(norb)
+    occupancies = (np.array([1.0, 1.0, 0.0, 0.0]), np.array([1.0, 1.0, 0.0, 0.0]))
+
+    with pytest.raises(ValueError, match=r"has 0 bitstrings") as excinfo:
+        diagonalize_fermionic_hamiltonian(
+            one_body,
+            two_body,
+            np.zeros((0, 2 * norb), dtype=bool),
+            samples_per_batch=10,
+            norb=norb,
+            nelec=nelec,
+            num_batches=3,
+            policy=TrimPolicy(),
+            initial_occupancies=occupancies,
+            seed=0,
+        )
+    assert "Lower num_batches" not in str(excinfo.value)
+    assert "StandardPolicy" not in str(excinfo.value)

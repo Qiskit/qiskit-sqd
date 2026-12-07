@@ -119,6 +119,9 @@ jobs:
       # which publish no Windows wheels and build only against the BLAS, OpenMP
       # and MPI installed above for Linux and macOS.  The engine and purelib
       # environments do run there, since the binary wheel is built for Windows.
+      # The mpi environment runs the collective tests under `mpirun -n 2`. It is
+      # Linux- and macOS-only: Windows has no MPI installed above, and mpi4py
+      # publishes no wheel that would work without one.
       - name: Test using tox environment
         shell: bash
         env:
@@ -127,5 +130,5 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             tox -e py,engine,purelib
           else
-            tox -e py,engine,purelib,notebook
+            tox -e py,engine,purelib,notebook,mpi
           fi

@@ -10,8 +10,8 @@
 // copyright notice, and modified files need to carry a notice indicating
 // that they have been altered from the originals.
 
-#ifndef QISKIT_ADDON_SQD_ACCEL_DYNAMIC_BITSET_HPP_
-#define QISKIT_ADDON_SQD_ACCEL_DYNAMIC_BITSET_HPP_
+#ifndef QISKIT_SQD_ACCEL_DYNAMIC_BITSET_HPP_
+#define QISKIT_SQD_ACCEL_DYNAMIC_BITSET_HPP_
 
 // A minimal runtime-sized bitset supporting exactly the operations that
 // Qiskit::addon::sqd::recover_configurations requires of its BitstringType:
@@ -26,7 +26,7 @@
 #include <functional>
 #include <vector>
 
-namespace qiskit_addon_sqd_accel
+namespace qiskit_sqd_accel
 {
 
 class DynamicBitset
@@ -170,13 +170,13 @@ class DynamicBitset
     std::vector<Block> blocks_;
 };
 
-} // namespace qiskit_addon_sqd_accel
+} // namespace qiskit_sqd_accel
 
 namespace std
 {
 template <>
-struct hash<qiskit_addon_sqd_accel::DynamicBitset> {
-    std::size_t operator()(const qiskit_addon_sqd_accel::DynamicBitset &bs) const
+struct hash<qiskit_sqd_accel::DynamicBitset> {
+    std::size_t operator()(const qiskit_sqd_accel::DynamicBitset &bs) const
     {
         // Combine the block hashes (boost::hash_combine style).
         std::size_t seed = bs.size();
@@ -189,4 +189,4 @@ struct hash<qiskit_addon_sqd_accel::DynamicBitset> {
 };
 } // namespace std
 
-#endif // QISKIT_ADDON_SQD_ACCEL_DYNAMIC_BITSET_HPP_
+#endif // QISKIT_SQD_ACCEL_DYNAMIC_BITSET_HPP_

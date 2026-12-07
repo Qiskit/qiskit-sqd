@@ -1,0 +1,28 @@
+---
+upgrade:
+  - |
+    :class:`~qiskit_sqd.trim.TrimPolicy` now raises a ``ValueError`` when an
+    iteration has fewer bitstrings to divide than ``num_batches``, even where
+    ``include_configurations`` would previously have filled the batches left without
+    any, and the run completed. Each such batch was a diagonalization with no samples of
+    its own to screen, so the run did less screening than ``num_batches`` asked for. To
+    upgrade, lower ``num_batches`` to at most the number of bitstrings named in the
+    error, or use :class:`~qiskit_sqd.fermion.StandardPolicy`, which draws each
+    batch independently.
+fixes:
+  - |
+    Fixed an issue where :class:`~qiskit_sqd.trim.TrimPolicy` failed with an
+    opaque PySCF error (``cannot reshape array of size 0``) when there were fewer
+    bitstrings to draw from than ``num_batches``, as happens when the sampled
+    distribution is concentrated.
+    :func:`~qiskit_sqd.subsampling.partition_subsample` deals its pool
+    round-robin, so the extra batches were empty, and on the first iteration, before
+    there are carryover strings, their subspaces reached the ``sci_solver`` with no
+    strings at all. :class:`~qiskit_sqd.trim.TrimPolicy` now raises a
+    ``ValueError`` before any diagonalization, naming the number of bitstrings and
+    ``num_batches``.
+  - |
+    :func:`~qiskit_sqd.fermion.solve_sci` and
+    :func:`~qiskit_sqd.fermion.solve_sci_batch` now raise a ``ValueError`` when
+    given a subspace with no spin-alpha or no spin-beta CI strings, rather than failing
+    inside PySCF.

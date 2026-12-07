@@ -14,7 +14,9 @@ jobs:
   tests:
     name: minimum version tests (${{ matrix.os }}, ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Contended runner jobs can be cancelled mid-notebook after unit tests pass.
+    # Matches the latest and development version workflows.
+    timeout-minutes: 60
     strategy:
       max-parallel: 4
       matrix:
@@ -69,4 +71,4 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
         run: |
-          tox -e py,engine,purelib,notebook
+          tox -e py,engine,purelib,notebook,mpi

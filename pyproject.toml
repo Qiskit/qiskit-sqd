@@ -2,18 +2,18 @@
 requires = [
   "scikit-build-core>=0.11",
   "nanobind>=2.0",
-  # For the wrapper backend below to read [tool.qiskit-addon-sqd]; tomllib is
+  # For the wrapper backend below to read [tool.qiskit-sqd]; tomllib is
   # stdlib from 3.11, so this drops out when the Python floor rises.
   'tomli; python_version < "3.11"',
 ]
 # A thin in-tree wrapper around scikit-build-core (tools/_sqd_build.py).  It adds
-# the coheriq engine entry points declared in [tool.qiskit-addon-sqd] below, but
+# the coheriq engine entry points declared in [tool.qiskit-sqd] below, but
 # only to distributions that actually ship the compiled extension an engine needs.
 build-backend = "_sqd_build"
 backend-path = ["tools"]
 
 [project]
-name = "qiskit-addon-sqd"
+name = "qiskit-sqd"
 version = "0.14.0"
 readme = "README.md"
 description = "Classically postprocess noisy quantum samples to yield more accurate energy estimations"
@@ -38,7 +38,10 @@ requires-python = ">=3.11"
 dependencies = [
     "qiskit>=2.0, <3",
     "numpy>=2.0",
+    # PySCF 2.15.1 has no macOS arm64 wheel and its sdist fails to build
+    # (https://github.com/pyscf/pyscf/issues/3656)
     "pyscf>=2.15",
+    "pyscf!=2.15.1; sys_platform == 'darwin'",
     "jaxlib>=0.4.30",
     "jax>=0.4.30",
     "scipy>=1.14.1",
@@ -54,7 +57,7 @@ sbd = [
     "sbd-eigensolver>=1.6.1",
 ]
 dev = [
-    "qiskit-addon-sqd[test,nbtest,lint,docs]",
+    "qiskit-sqd[test,nbtest,lint,docs]",
     "tox>=4.21.2",
 ]
 basetest = [
@@ -62,26 +65,37 @@ basetest = [
     "pytest-cov>=5.0",
 ]
 test = [
-    "qiskit-addon-sqd[basetest]",
+    "qiskit-sqd[basetest]",
+]
+# Separate from "test" because the MPI tests need a working MPI installation and
+# mpi4py wheels built against it, which the Windows CI jobs do not have.
+mpitest = [
+    "qiskit-sqd[basetest]",
+    "pytest-mpi>=0.6",
+    "mpi4py>=4.0",
 ]
 nbtest = [
-    "qiskit-addon-sqd[basetest]",
+    "qiskit-sqd[basetest]",
     "nbmake>=1.5.0",
 ]
 style = [
-    "ruff==0.17.3",
+    "ruff==0.17.6",
     "nbqa>=1.8.5",
 ]
 lint = [
-    "qiskit-addon-sqd[style]",
+    "qiskit-sqd[style]",
     "mypy==2.4.1",
-    "pylint==4.1.3",
+    # tools/notebook_execution_counts.py. nbqa does not depend on nbformat, so nothing
+    # else in this environment provides it. 5.5.0 is the first release carrying
+    # nbformat.warnings, which that script silences.
+    "nbformat>=5.5.0",
+    "pylint==4.1.4",
     "reno>=4.1",
     "toml>=0.9.6",
 ]
 notebook-dependencies = [
-    "qiskit-addon-sqd[fulqrum]",
-    "qiskit-addon-sqd[sbd]",
+    "qiskit-sqd[fulqrum]",
+    "qiskit-sqd[sbd]",
     "qiskit-addon-utils",
     "qiskit-aer",
     "matplotlib",
@@ -91,7 +105,7 @@ notebook-dependencies = [
     "qiskit-ibm-runtime",
 ]
 docs = [
-    "qiskit-addon-sqd[test,notebook-dependencies]",
+    "qiskit-sqd[test,notebook-dependencies]",
     "qiskit-sphinx-theme~=2.1.0",
     "jupyter-sphinx",
     "sphinx-design",
@@ -112,9 +126,9 @@ parallel = true
 # are not even the directory `importlib` reports -- and Coveralls cannot match
 # them to files in the repository.
 [tool.coverage.paths]
-qiskit_addon_sqd = [
-  "qiskit_addon_sqd/",
-  "*/site-packages/qiskit_addon_sqd/",
+qiskit_sqd = [
+  "qiskit_sqd/",
+  "*/site-packages/qiskit_sqd/",
 ]
 
 [tool.coverage.report]
@@ -129,7 +143,7 @@ show_missing = true
 # missing extension at import time.
 #
 # ``domain`` is the name passed to ``AccelerationDomain(...)``, in
-# qiskit_addon_sqd/_coheriq_domain.py.  It is declared here rather than derived
+# qiskit_sqd/_coheriq_domain.py.  It is declared here rather than derived
 # from the source: the domain object is constructed at runtime under a private
 # name, and in general an engine may target a domain owned by a different
 # distribution.
@@ -139,24 +153,24 @@ show_missing = true
 # tools/_sqd_build.py does.  Naming it [tool.coheriq] would suggest otherwise and
 # would squat a name coheriq should keep for a schema of its own, should this ever
 # be generalized upstream.
-[tool.qiskit-addon-sqd]
-domain = "qiskit_addon_sqd"
+[tool.qiskit-sqd]
+domain = "qiskit_sqd"
 
-[tool.qiskit-addon-sqd.engines.sqd-hpc]
-target = "qiskit_addon_sqd._sqd_hpc_engine"
+[tool.qiskit-sqd.engines.sqd-hpc]
+target = "qiskit_sqd._sqd_hpc_engine"
 requires-extension = "_accel"
 description = "Compiled C++ acceleration for recover_configurations"
 
 [tool.scikit-build]
-# The compiled extension (qiskit_addon_sqd._accel) accelerates configuration
+# The compiled extension (qiskit_sqd._accel) accelerates configuration
 # recovery via the C++ implementation from qiskit-addon-sqd-hpc.  It is an
 # optional fast path: recover_configurations falls back to pure Python when the
 # extension is unavailable, so a purelib wheel (built with -C wheel.cmake=false)
 # and source installs without a compiler both work.  The sqd-hpc engine entry
-# point follows the extension: see [tool.qiskit-addon-sqd] above.
+# point follows the extension: see [tool.qiskit-sqd] above.
 minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
-wheel.packages = ["qiskit_addon_sqd"]
+wheel.packages = ["qiskit_sqd"]
 
 # Ship the vendored qiskit-addon-sqd-hpc headers (a git submodule) in the sdist
 # so that source installs can compile the extension without needing to fetch
@@ -186,10 +200,11 @@ archs = ["native"]
 # Deliberately ahead of requires-python.  numpy's stubs use PEP 695 "type"
 # statements, which mypy rejects unless it is analyzing as 3.12 or later.
 python_version = "3.12"
-show_error_codes = true
 warn_return_any = true
 warn_unused_configs = true
+warn_unreachable = true
 ignore_missing_imports = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 [tool.pylint]
 py-version = "3.11"
@@ -210,12 +225,15 @@ enable = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["./qiskit_addon_sqd/", "./test/"]
+testpaths = ["./qiskit_sqd/", "./test/"]
+markers = [
+    "mpi: a test that must run under an MPI launcher (selected by `tox -e mpi`).",
+]
 
 [tool.ruff]
 line-length = 100
-src = ["qiskit_addon_sqd", "test"]
-target-version = "py39"
+src = ["qiskit_sqd", "test"]
+target-version = "py311"
 
 [tool.ruff.lint]
 select = [

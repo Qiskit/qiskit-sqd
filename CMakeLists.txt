@@ -11,7 +11,7 @@
 # that they have been altered from the originals.
 
 cmake_minimum_required(VERSION 3.15...3.30)
-project(qiskit_addon_sqd_accel LANGUAGES CXX)
+project(qiskit_sqd_accel LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,4 +30,4 @@ target_include_directories(_accel PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${CMAKE_CURRENT_SOURCE_DIR}/deps/qiskit-addon-sqd-hpc/include")
 
-install(TARGETS _accel LIBRARY DESTINATION qiskit_addon_sqd)
+install(TARGETS _accel LIBRARY DESTINATION qiskit_sqd)
