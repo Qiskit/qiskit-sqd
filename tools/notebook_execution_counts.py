@@ -57,6 +57,18 @@ warnings.filterwarnings("ignore", category=nbformat.warnings.MissingIDFieldWarni
 
 DEFAULT_ROOT = "docs"
 
+# The directories that docs/conf.py's exclude_patterns keeps out of the Sphinx build.
+_SKIPPED_DIRS = frozenset(
+    {
+        "_build",
+        "_ecosystem_build",
+        "_qiskit_build",
+        "_pytorch_build",
+        ".ipynb_checkpoints",
+        "jupyter_execute",
+    }
+)
+
 
 def _describe(notebook: nbformat.NotebookNode) -> str | None:
     """Return a complaint about this notebook's execution counts, or None if it is fine."""
@@ -89,8 +101,9 @@ def main() -> int:
     for raw in args.paths or [DEFAULT_ROOT]:
         path = pathlib.Path(raw)
         notebooks.extend(sorted(path.rglob("*.ipynb")) if path.is_dir() else [path])
-    # A Jupyter checkpoint is a stale copy of a notebook, not a notebook of its own.
-    notebooks = [p for p in notebooks if ".ipynb_checkpoints" not in p.parts]
+    # Checkpoints and build output hold stale copies of the guides, not guides of their
+    # own: a local `tox -e docs` leaves one under docs/_build for every notebook.
+    notebooks = [p for p in notebooks if not _SKIPPED_DIRS.intersection(p.parts)]
 
     if not notebooks:
         print("ERROR: no notebooks found.", file=sys.stderr)
