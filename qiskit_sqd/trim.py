@@ -44,14 +44,15 @@ from .fermion import (
 from .subsampling import partition_subsample
 
 
-def _merge_by_rank(ranked: list[np.ndarray]) -> np.ndarray:
-    """Interleave ranked lists by rank, keeping each string's first occurrence.
+def _interleave(ranked: list[np.ndarray]) -> np.ndarray:
+    """Interleave ranked lists, keeping each string's first occurrence.
 
-    Rank 0 of every list, then rank 1, and so on, so any prefix holds the top strings of
-    every list, and a string in several lists sits at its best rank.
+    The first string of every list comes first, then the second of every list, and so on.
+    So any prefix holds the top strings of every list, and a string in several lists sits
+    at its earliest position.
     """
-    ranks = np.concatenate([np.arange(len(r)) for r in ranked])
-    order = np.argsort(ranks, kind="stable")  # ties keep batch order
+    positions = np.concatenate([np.arange(len(r)) for r in ranked])
+    order = np.argsort(positions, kind="stable")  # ties keep batch order
     return _unique_with_order_preserved(np.concatenate(ranked)[order])
 
 
@@ -211,10 +212,9 @@ class TrimPolicy:
             )
             kept_a.append(strings_a)
             kept_b.append(strings_b)
-        # Merge by rank, not by batch or by sorting: a later truncation to max_dim keeps a
-        # prefix, so the prefix has to hold the top strings of every batch rather than all
-        # of the earliest batches.
-        return [(_merge_by_rank(kept_a), _merge_by_rank(kept_b))]
+        # A later truncation to max_dim keeps a prefix, so the batches are interleaved:
+        # any prefix then holds the top strings of every batch.
+        return [(_interleave(kept_a), _interleave(kept_b))]
 
     def select_result(self, results: list[SCIResult]) -> SCIResult:
         """Report the merged diagonalization, which is the only result of the last round."""

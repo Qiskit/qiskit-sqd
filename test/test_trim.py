@@ -332,7 +332,7 @@ def _batch_result(weights: dict[int, float], norb: int, nelec: tuple[int, int]) 
 
     The same strings make up both spin sectors, and the state is diagonal, so a string's
     weight is the same in either sector. Callers list the strings from highest weight to
-    lowest, so that the dict reads in rank order.
+    lowest for readability; the order is not used.
     """
     strings = np.array(sorted(weights))
     amplitudes = np.diag(np.sqrt([weights[s] for s in strings]))
@@ -343,7 +343,7 @@ def _batch_result(weights: dict[int, float], norb: int, nelec: tuple[int, int]) 
     )
 
 
-def test_merge_interleaves_batches_by_rank():
+def test_merge_interleaves_batches():
     """Each batch's best string comes first, then each batch's second best, and so on.
 
     The loop truncates the merged list to max_dim by keeping a prefix, so this order makes
@@ -359,7 +359,7 @@ def test_merge_interleaves_batches_by_rank():
 
 
 def test_merge_continues_past_a_shorter_batch():
-    """Once a batch runs out of strings, the longer batches go on by rank."""
+    """Once a batch runs out of strings, the longer batches continue in order."""
     norb, nelec = 6, (3, 3)
     short = _batch_result({0b000111: 0.6, 0b001011: 0.4}, norb, nelec)
     long = _batch_result({0b010101: 0.4, 0b010110: 0.3, 0b010011: 0.2, 0b011001: 0.1}, norb, nelec)
@@ -369,10 +369,10 @@ def test_merge_continues_past_a_shorter_batch():
     np.testing.assert_array_equal(beta, expected)
 
 
-def test_merge_places_a_shared_string_at_its_best_rank():
-    """A string in several batches appears once, at the best of its ranks.
+def test_merge_places_a_shared_string_at_its_earliest_position():
+    """A string in several batches appears once, at the earliest of its positions.
 
-    Here 0b001101 ranks last in the first batch but first in the second.
+    Here 0b001101 comes last in the first batch but first in the second.
     """
     norb, nelec = 6, (3, 3)
     first = _batch_result({0b000111: 0.6, 0b001011: 0.3, 0b001101: 0.1}, norb, nelec)
