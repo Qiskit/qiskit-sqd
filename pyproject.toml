@@ -183,18 +183,27 @@ sdist.include = [
 [tool.cibuildwheel]
 # Build binary wheels for the supported CPython versions.  PyPy is not targeted,
 # and 32-bit targets are skipped.
+#
+# jaxlib publishes no musllinux wheels, and none for macOS x86_64 on Python 3.14,
+# so this package cannot be installed on those targets and no wheel is built.
 build = "cp311-* cp312-* cp313-* cp314-*"
-skip = "*-win32 pp* *_i686"
+skip = "*-win32 pp* *_i686 *-musllinux* cp314-macosx_x86_64"
 build-frontend = "build"
 # Smoke-test each built wheel: confirm the compiled extension is present and
-# that accelerated recovery runs.  Kept dependency-light (no pyscf/jax) so it
-# works on every wheel target.
+# that accelerated recovery runs.  Installing the wheel pulls in all of its
+# dependencies, so test-requires lists only what the smoke test adds.
 test-requires = ["numpy>=2.0", "qiskit>=1.3,<3", "coheriq>=0.1.1,<0.10"]
 test-command = "python {project}/test/smoke_test_accel.py"
 
 [tool.cibuildwheel.linux]
-# Build both manylinux and musllinux variants.
 archs = ["native"]
+
+[[tool.cibuildwheel.overrides]]
+# nanobind uses aligned new and delete, which need macOS 10.13.  10.14 matches the
+# last jaxlib release with macOS x86_64 wheels, so it excludes no one who could
+# otherwise install this package.
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.14" }
 
 [tool.mypy]
 # Deliberately ahead of requires-python.  numpy's stubs use PEP 695 "type"
