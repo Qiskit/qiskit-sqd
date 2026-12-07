@@ -28,6 +28,6 @@ nanobind_add_module(_accel STABLE_ABI src/_accel.cpp)
 
 target_include_directories(_accel PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
-  "${CMAKE_CURRENT_SOURCE_DIR}/deps/qiskit-addon-sqd-hpc/include")
+  "${CMAKE_CURRENT_SOURCE_DIR}/deps/qiskit-sqd-hpc/include")
 
 install(TARGETS _accel LIBRARY DESTINATION qiskit_sqd)

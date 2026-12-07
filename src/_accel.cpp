@@ -21,7 +21,7 @@
 #include <nanobind/stl/pair.h>
 
 #include "dynamic_bitset.hpp"
-#include "qiskit/addon/sqd/configuration_recovery.hpp"
+#include "qiskit/sqd/configuration_recovery.hpp"
 
 namespace nb = nanobind;
 
@@ -33,7 +33,7 @@ namespace
 // Accelerated configuration recovery.
 //
 // The bitstring matrix is expected in the *C++ bit convention* used by
-// Qiskit::addon::sqd::recover_configurations: within each row, the first
+// Qiskit::sqd::recover_configurations: within each row, the first
 // `partition_size` columns are the alpha (right/lower) orbitals and the next
 // `partition_size` columns are the beta (left/upper) orbitals, with column j
 // mapping to bit j.  The Python wrapper is responsible for translating the
@@ -86,7 +86,7 @@ recover_configurations(
 
     std::mt19937_64 rng(seed);
 
-    auto [out_bitstrings, out_probs] = Qiskit::addon::sqd::recover_configurations(
+    auto [out_bitstrings, out_probs] = Qiskit::sqd::recover_configurations(
         bitstrings, probs, avg_occupancies, {num_elec_a, num_elec_b}, rng
     );
 
@@ -126,6 +126,6 @@ NB_MODULE(_accel, m)
         "recover_configurations", &recover_configurations, nb::arg("bitstring_matrix"),
         nb::arg("probabilities"), nb::arg("occ_alpha"), nb::arg("occ_beta"),
         nb::arg("num_elec_a"), nb::arg("num_elec_b"), nb::arg("seed"),
-        "Accelerated configuration recovery backed by qiskit-addon-sqd-hpc."
+        "Accelerated configuration recovery backed by qiskit-sqd-hpc."
     );
 }

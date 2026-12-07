@@ -14,7 +14,7 @@
 
 Entry-point target for ``coheriq.engines.qiskit_sqd:sqd-hpc``.  On import
 it registers a compiled implementation of ``recover_configurations`` (backed by
-the C++ implementation in qiskit-addon-sqd-hpc) with coheriq, then materializes
+the C++ implementation in qiskit-sqd-hpc) with coheriq, then materializes
 the engine.  The heavy lifting lives in the compiled :mod:`qiskit_sqd._accel`
 extension; this module only wires it into coheriq.
 
@@ -59,7 +59,7 @@ def recover_configurations(
     num_elec_b: int,
     rand_seed: np.random.Generator | int | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Refine bitstrings via the compiled qiskit-addon-sqd-hpc implementation.
+    """Refine bitstrings via the compiled qiskit-sqd-hpc implementation.
 
     This mirrors the public
     :func:`~qiskit_sqd.configuration_recovery.recover_configurations` and
@@ -68,7 +68,7 @@ def recover_configurations(
     extension.
 
     The extension operates in the C++ bit convention of
-    ``Qiskit::addon::sqd::recover_configurations``: within each row the first
+    ``Qiskit::sqd::recover_configurations``: within each row the first
     ``norb`` columns are the alpha (spin-up) orbitals ``0..norb-1`` and the next
     ``norb`` columns are the beta (spin-down) orbitals ``0..norb-1``.  The public
     numpy layout differs, so we permute columns on the way in and back out.

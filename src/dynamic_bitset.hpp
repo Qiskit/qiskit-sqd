@@ -14,7 +14,7 @@
 #define QISKIT_SQD_ACCEL_DYNAMIC_BITSET_HPP_
 
 // A minimal runtime-sized bitset supporting exactly the operations that
-// Qiskit::addon::sqd::recover_configurations requires of its BitstringType:
+// Qiskit::sqd::recover_configurations requires of its BitstringType:
 // size(), count(), operator[], flip(idx), operator<<=, operator>>=,
 // operator==, copy construction, and std::hash (for unordered_map dedup).
 //

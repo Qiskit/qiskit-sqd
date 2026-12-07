@@ -163,7 +163,7 @@ description = "Compiled C++ acceleration for recover_configurations"
 
 [tool.scikit-build]
 # The compiled extension (qiskit_sqd._accel) accelerates configuration
-# recovery via the C++ implementation from qiskit-addon-sqd-hpc.  It is an
+# recovery via the C++ implementation from qiskit-sqd-hpc.  It is an
 # optional fast path: recover_configurations falls back to pure Python when the
 # extension is unavailable, so a purelib wheel (built with -C wheel.cmake=false)
 # and source installs without a compiler both work.  The sqd-hpc engine entry
@@ -172,12 +172,12 @@ minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
 wheel.packages = ["qiskit_sqd"]
 
-# Ship the vendored qiskit-addon-sqd-hpc headers (a git submodule) in the sdist
+# Ship the vendored qiskit-sqd-hpc headers (a git submodule) in the sdist
 # so that source installs can compile the extension without needing to fetch
 # submodules separately.
 sdist.include = [
-    "deps/qiskit-addon-sqd-hpc/include/**",
-    "deps/qiskit-addon-sqd-hpc/LICENSE.txt",
+    "deps/qiskit-sqd-hpc/include/**",
+    "deps/qiskit-sqd-hpc/LICENSE.txt",
 ]
 
 [tool.cibuildwheel]
