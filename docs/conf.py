@@ -21,11 +21,11 @@ from importlib.metadata import version as metadata_version
 sys.path.insert(0, os.path.abspath(".."))
 
 project = "Sample-based quantum diagonalization (SQD)"
-project_copyright = "2024, Qiskit addons team"
+project_copyright = "2024, Qiskit SQD team"
 description = (
     "Classically postprocess noisy quantum samples to yield more accurate energy estimations"
 )
-author = "Qiskit addons team"
+author = "Qiskit SQD team"
 language = "en"
 release = metadata_version("qiskit-sqd")
 
