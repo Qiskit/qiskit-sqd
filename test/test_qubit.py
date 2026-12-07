@@ -17,7 +17,7 @@ import unittest
 import numpy as np
 import pytest
 from qiskit.quantum_info import Pauli, SparsePauliOp
-from qiskit_addon_sqd.qubit import (
+from qiskit_sqd.qubit import (
     matrix_elements_from_pauli,
     project_operator_to_subspace,
     solve_qubit,
