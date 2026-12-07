@@ -64,8 +64,8 @@ def recover_configurations(
     This mirrors the public
     :func:`~qiskit_sqd.configuration_recovery.recover_configurations` and
     is dispatched to in its place when the ``sqd-hpc`` engine is active.  It
-    handles the same argument validation and the deprecated 1D-occupancies form,
-    then hands the work to the C++ extension.
+    handles the same argument validation, then hands the work to the C++
+    extension.
 
     The extension operates in the C++ bit convention of
     ``Qiskit::addon::sqd::recover_configurations``: within each row the first
@@ -79,6 +79,10 @@ def recover_configurations(
         raise ValueError("The numbers of electrons must be specified as non-negative integers.")
 
     bitstring_matrix = np.asarray(bitstring_matrix)
+    if len(probabilities) != bitstring_matrix.shape[0]:
+        raise ValueError(
+            "The number of elements in the probabilities array must match the number of rows in the bitstring matrix."
+        )
     if bitstring_matrix.size == 0:
         # Match the empty-input return of the pure-Python implementation, which
         # builds its outputs from an empty dict (both are 1D, size-0 arrays).
