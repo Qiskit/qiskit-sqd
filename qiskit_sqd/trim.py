@@ -44,6 +44,17 @@ from .fermion import (
 from .subsampling import partition_subsample
 
 
+def _merge_by_rank(ranked: list[np.ndarray]) -> np.ndarray:
+    """Interleave ranked lists by rank, keeping each string's first occurrence.
+
+    Rank 0 of every list, then rank 1, and so on, so any prefix holds the top strings of
+    every list, and a string in several lists sits at its best rank.
+    """
+    ranks = np.concatenate([np.arange(len(r)) for r in ranked])
+    order = np.argsort(ranks, kind="stable")  # ties keep batch order
+    return _unique_with_order_preserved(np.concatenate(ranked)[order])
+
+
 class TrimPolicy:
     """A :class:`~qiskit_sqd.fermion.SubspacePolicy` that screens disjoint batches.
 
@@ -200,15 +211,10 @@ class TrimPolicy:
             )
             kept_a.append(strings_a)
             kept_b.append(strings_b)
-        # Merge with the order preserved, not by sorting: the batches were each ranked by
-        # weight, and a string ranked highly by its own batch has to stay early, since that
-        # is what a later truncation to max_dim keeps.
-        return [
-            (
-                _unique_with_order_preserved(np.concatenate(kept_a)),
-                _unique_with_order_preserved(np.concatenate(kept_b)),
-            )
-        ]
+        # Merge by rank, not by batch or by sorting: a later truncation to max_dim keeps a
+        # prefix, so the prefix has to hold the top strings of every batch rather than all
+        # of the earliest batches.
+        return [(_merge_by_rank(kept_a), _merge_by_rank(kept_b))]
 
     def select_result(self, results: list[SCIResult]) -> SCIResult:
         """Report the merged diagonalization, which is the only result of the last round."""

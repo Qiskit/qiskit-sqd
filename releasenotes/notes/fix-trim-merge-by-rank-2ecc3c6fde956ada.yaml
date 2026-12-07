@@ -1,0 +1,14 @@
+---
+fixes:
+  - |
+    Fixed an issue where :class:`~qiskit_sqd.trim.TrimPolicy` merged the survivors
+    of its screening batches batch by batch, so that when the merged subspace exceeded
+    the ``max_dim`` argument of
+    :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian`, the truncation kept
+    every survivor of the earliest batches and dropped the later batches entirely,
+    including their highest-weight CI strings. The merged subspace is now ordered by rank
+    across batches: the top survivor of every batch, then the second of every batch, and
+    so on, with a string surviving in several batches placed at its best rank. The
+    ``max_dim`` truncation therefore drops the lowest-ranked survivors of all the
+    batches. Runs in which ``max_dim`` binds on the merged subspace may give different,
+    and generally better, energies.
