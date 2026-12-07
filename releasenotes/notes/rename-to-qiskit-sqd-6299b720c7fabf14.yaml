@@ -1,0 +1,6 @@
+---
+upgrade:
+  - |
+    This package has been renamed from ``qiskit-addon-sqd`` to ``qiskit-sqd``.
+    Imports change from ``qiskit_addon_sqd`` to ``qiskit_sqd``; submodule paths
+    are otherwise unchanged.

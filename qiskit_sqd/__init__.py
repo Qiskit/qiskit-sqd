@@ -20,4 +20,4 @@ from importlib.metadata import PackageNotFoundError, version
 
 # Leaves __version__ unbound when running from an uninstalled source tree.
 with contextlib.suppress(PackageNotFoundError):
-    __version__ = version("qiskit-addon-sqd")
+    __version__ = version("qiskit-sqd")

@@ -23,8 +23,8 @@ from __future__ import annotations
 import pickle
 
 import pytest
-from qiskit_addon_sqd import processes
-from qiskit_addon_sqd.processes import run_on_control_process
+from qiskit_sqd import processes
+from qiskit_sqd.processes import run_on_control_process
 
 
 class _FakeComm:

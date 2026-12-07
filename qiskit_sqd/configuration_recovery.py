@@ -55,6 +55,10 @@ def recover_configurations(
     Returns:
         A refined bitstring matrix and an updated probability array.
 
+    Raises:
+        ValueError: The numbers of electrons must be non-negative.
+        ValueError: The number of elements in ``probabilities`` must equal the number of rows in ``bitstring_matrix``.
+
     References:
         [1]: J. Robledo-Moreno, et al., `Chemistry Beyond Exact Solutions on a Quantum-Centric Supercomputer <https://arxiv.org/abs/2405.05068>`_,
              arXiv:2405.05068 [quant-ph].
@@ -63,10 +67,14 @@ def recover_configurations(
 
     if num_elec_a < 0 or num_elec_b < 0:
         raise ValueError("The numbers of electrons must be specified as non-negative integers.")
+    if len(probabilities) != bitstring_matrix.shape[0]:
+        raise ValueError(
+            "The number of elements in the probabilities array must match the number of rows in the bitstring matrix."
+        )
 
     corrected_dict: defaultdict[str, float] = defaultdict(float)
     occs_array = np.flip(avg_occupancies).flatten()
-    for bitstring, freq in zip(bitstring_matrix, probabilities):
+    for bitstring, freq in zip(bitstring_matrix, probabilities, strict=True):
         bs_corrected = _bipartite_bitstring_correcting(
             bitstring,
             occs_array,

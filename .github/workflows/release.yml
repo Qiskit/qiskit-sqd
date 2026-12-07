@@ -73,7 +73,7 @@ jobs:
       - github
     environment:
       name: pypi
-      url: https://pypi.org/p/qiskit-addon-sqd
+      url: https://pypi.org/p/qiskit-sqd
     permissions:
       id-token: write
     steps:

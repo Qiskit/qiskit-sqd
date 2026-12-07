@@ -27,7 +27,7 @@ Install from PyPI
 
 .. code:: sh
 
-    pip install 'qiskit-addon-sqd'
+    pip install 'qiskit-sqd'
 
 The optional ``sbd`` and ``fulqrum`` extras, and the ``notebook-dependencies`` extra
 that includes them, are supported only on Linux and macOS.
@@ -38,20 +38,20 @@ Install from source
 
 Install from source if you wish to develop in the repository or run the notebooks locally.
 
-The first step is to clone the ``qiskit-addon-sqd`` repository.
+The first step is to clone the ``qiskit-sqd`` repository.
 
 .. code:: sh
 
-    git clone git@github.com:Qiskit/qiskit-addon-sqd.git
+    git clone git@github.com:Qiskit/qiskit-sqd.git
 
 Next, upgrade pip and enter the repository.
 
 .. code:: sh
 
     pip install --upgrade pip
-    cd qiskit-addon-sqd
+    cd qiskit-sqd
 
-The next step is to install ``qiskit-addon-sqd`` to the virtual environment. If you plan on running the notebooks, install the
+The next step is to install ``qiskit-sqd`` to the virtual environment. If you plan on running the notebooks, install the
 notebook dependencies in order to run all the visualizations in the notebooks. Install the ``dev`` dependencies if you plan on developing in the repository.
 
 Adjust the options below to suit your needs.

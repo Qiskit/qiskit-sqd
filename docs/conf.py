@@ -27,7 +27,7 @@ description = (
 )
 author = "Qiskit addons team"
 language = "en"
-release = metadata_version("qiskit-addon-sqd")
+release = metadata_version("qiskit-sqd")
 
 html_theme = "qiskit-ecosystem"
 
@@ -97,7 +97,7 @@ nbsphinx_execute = "never"
 
 add_module_names = False
 
-modindex_common_prefix = ["qiskit_addon_sqd."]
+modindex_common_prefix = ["qiskit_sqd."]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
@@ -115,26 +115,26 @@ plot_html_show_source_link = False
 # ----------------------------------------------------------------------------------
 
 _inlined_apis = [
-    ("qiskit_addon_sqd.configuration_recovery", "recover_configurations"),
-    ("qiskit_addon_sqd.counts", "counts_to_arrays"),
-    ("qiskit_addon_sqd.counts", "generate_counts_uniform"),
-    ("qiskit_addon_sqd.counts", "generate_counts_bipartite_hamming"),
-    ("qiskit_addon_sqd.counts", "normalize_counts_dict"),
-    ("qiskit_addon_sqd.fermion", "bitstring_matrix_to_ci_strs"),
-    ("qiskit_addon_sqd.fermion", "enlarge_batch_from_transitions"),
-    ("qiskit_addon_sqd.fermion", "solve_fermion"),
-    ("qiskit_addon_sqd.fermion", "optimize_orbitals"),
-    ("qiskit_addon_sqd.fermion", "rotate_integrals"),
-    ("qiskit_addon_sqd.qubit", "solve_qubit"),
-    ("qiskit_addon_sqd.qubit", "project_operator_to_subspace"),
-    ("qiskit_addon_sqd.qubit", "project_operator_to_subspace"),
-    ("qiskit_addon_sqd.qubit", "sort_and_remove_duplicates"),
-    ("qiskit_addon_sqd.qubit", "matrix_elements_from_pauli"),
-    ("qiskit_addon_sqd.subsampling", "subsample"),
+    ("qiskit_sqd.configuration_recovery", "recover_configurations"),
+    ("qiskit_sqd.counts", "counts_to_arrays"),
+    ("qiskit_sqd.counts", "generate_counts_uniform"),
+    ("qiskit_sqd.counts", "generate_counts_bipartite_hamming"),
+    ("qiskit_sqd.counts", "normalize_counts_dict"),
+    ("qiskit_sqd.fermion", "bitstring_matrix_to_ci_strs"),
+    ("qiskit_sqd.fermion", "enlarge_batch_from_transitions"),
+    ("qiskit_sqd.fermion", "solve_fermion"),
+    ("qiskit_sqd.fermion", "optimize_orbitals"),
+    ("qiskit_sqd.fermion", "rotate_integrals"),
+    ("qiskit_sqd.qubit", "solve_qubit"),
+    ("qiskit_sqd.qubit", "project_operator_to_subspace"),
+    ("qiskit_sqd.qubit", "project_operator_to_subspace"),
+    ("qiskit_sqd.qubit", "sort_and_remove_duplicates"),
+    ("qiskit_sqd.qubit", "matrix_elements_from_pauli"),
+    ("qiskit_sqd.subsampling", "subsample"),
 ]
 
 redirects = {
-    "apidocs/qiskit_addon_sqd": "./index.html",
+    "apidocs/qiskit_sqd": "./index.html",
     **{
         f"stubs/{module}.{name}": f"../apidocs/{module}.html#{module}.{name}"
         for module, name in _inlined_apis
@@ -178,7 +178,7 @@ def linkcode_resolve(domain, info):
 
     module_name = info["module"]
     module = sys.modules.get(module_name)
-    if module is None or "qiskit_addon_sqd" not in module_name:
+    if module is None or "qiskit_sqd" not in module_name:
         return None
 
     def is_valid_code_object(obj):
@@ -203,9 +203,9 @@ def linkcode_resolve(domain, info):
         full_file_name = inspect.getsourcefile(obj)
     except TypeError:
         return None
-    if full_file_name is None or "/qiskit_addon_sqd/" not in full_file_name:
+    if full_file_name is None or "/qiskit_sqd/" not in full_file_name:
         return None
-    file_name = full_file_name.split("/qiskit_addon_sqd/")[-1]
+    file_name = full_file_name.split("/qiskit_sqd/")[-1]
 
     try:
         source, lineno = inspect.getsourcelines(obj)
@@ -214,4 +214,4 @@ def linkcode_resolve(domain, info):
     else:
         ending_lineno = lineno + len(source) - 1
         linespec = f"#L{lineno}-L{ending_lineno}"
-    return f"https://github.com/Qiskit/qiskit-addon-sqd/tree/{GITHUB_BRANCH}/qiskit_addon_sqd/{file_name}{linespec}"
+    return f"https://github.com/Qiskit/qiskit-sqd/tree/{GITHUB_BRANCH}/qiskit_sqd/{file_name}{linespec}"

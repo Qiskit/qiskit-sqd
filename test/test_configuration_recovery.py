@@ -16,7 +16,7 @@ import unittest
 
 import numpy as np
 import pytest
-from qiskit_addon_sqd.configuration_recovery import recover_configurations
+from qiskit_sqd.configuration_recovery import recover_configurations
 
 
 class TestConfigurationRecovery(unittest.TestCase):
@@ -99,3 +99,9 @@ class TestConfigurationRecovery(unittest.TestCase):
                 e_info.value.args[0]
                 == "The numbers of electrons must be specified as non-negative integers."
             )
+        with self.subTest("Mismatched probabilities length."):
+            bs_mat = np.array([[True, False, True, False], [False, True, False, True]])
+            occs = (np.array([0.5, 0.5]), np.array([0.5, 0.5]))
+            for probs in (np.array([1.0]), np.array([0.5, 0.25, 0.25])):
+                with pytest.raises(ValueError, match="number of rows in the bitstring matrix"):
+                    recover_configurations(bs_mat, probs, occs, 1, 1, rand_seed=4224)
