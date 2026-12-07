@@ -1,13 +1,13 @@
 ---
 features:
   - |
-    Added :func:`~qiskit_addon_sqd.processes.run_on_control_process`, which runs a
+    Added :func:`~qiskit_sqd.processes.run_on_control_process`, which runs a
     computation on the control process and gives every process its return value, or
     raises the exception it raised on every process.  Every process must call it.
 fixes:
   - |
     Under MPI, an exception raised by a step of
-    :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` that only the
+    :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` that only the
     control process performs is now raised on every process.  Previously it was raised
     on the control process alone, leaving the others waiting in a broadcast that never
     came.  A program with no later collective operation hung; one with a later

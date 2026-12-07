@@ -307,7 +307,7 @@ class SubspacePolicy(Protocol):
     Pass an implementation as the ``policy`` argument of
     :func:`diagonalize_fermionic_hamiltonian`. The default,
     :class:`StandardPolicy`, diagonalizes the subsampled batches and keeps the best
-    result. :class:`~qiskit_addon_sqd.trim.TrimPolicy` screens the batches and
+    result. :class:`~qiskit_sqd.trim.TrimPolicy` screens the batches and
     diagonalizes their merged survivors.
 
     A policy chooses *which strings* a subspace holds. The constraints on the *shape* of
@@ -325,8 +325,8 @@ class SubspacePolicy(Protocol):
         process enters together, **a policy runs on the control process alone** and its
         return values are broadcast to the others, so those return values must be
         picklable. A policy must therefore not call
-        :func:`qiskit_addon_sqd.processes.broadcast`,
-        :func:`~qiskit_addon_sqd.processes.barrier`, or any other collective operation:
+        :func:`qiskit_sqd.processes.broadcast`,
+        :func:`~qiskit_sqd.processes.barrier`, or any other collective operation:
         the other processes are not executing it, and the call would hang.
     """
 
@@ -537,7 +537,7 @@ def diagonalize_fermionic_hamiltonian(
             :attr:`SCIResult.carryover`, in which case they are used in place of the
             ones this function would select using ``carryover_threshold``. Such a solver
             may leave :attr:`SCIResult.sci_state` as ``None``, so that it never has to
-            return the eigenvector. :class:`~qiskit_addon_sqd.trim.TrimPolicy` does
+            return the eigenvector. :class:`~qiskit_sqd.trim.TrimPolicy` does
             both.
 
             A solver may also return fewer results than it was given subspaces, which is
@@ -553,7 +553,7 @@ def diagonalize_fermionic_hamiltonian(
 
             Defaults to :class:`StandardPolicy`, which diagonalizes the subsampled
             batches and keeps the best result.
-            :class:`~qiskit_addon_sqd.trim.TrimPolicy` screens the batches instead and
+            :class:`~qiskit_sqd.trim.TrimPolicy` screens the batches instead and
             diagonalizes their merged survivors.
 
             A policy returns the
@@ -660,13 +660,13 @@ def diagonalize_fermionic_hamiltonian(
         and nothing in its interface describes them. An implementation that does
         divide them is responsible for confining its collective operations to the
         group that is performing a given diagonalization, and must not use
-        :func:`qiskit_addon_sqd.processes.broadcast` or
-        :func:`qiskit_addon_sqd.processes.barrier` for that purpose, as those
+        :func:`qiskit_sqd.processes.broadcast` or
+        :func:`qiskit_sqd.processes.barrier` for that purpose, as those
         operate over every process rather than over a group.
 
         How many times per iteration the solver is called, and with how many
         subspaces, is determined by ``policy``. With
-        :class:`~qiskit_addon_sqd.trim.TrimPolicy`, for instance, it is called twice:
+        :class:`~qiskit_sqd.trim.TrimPolicy`, for instance, it is called twice:
         once with every batch, and once with the single merged subspace. A solver that
         divides the processes therefore needs only one such division, which it can build
         on the first call and reuse, rather than rebuilding it every time. Note also that
@@ -1736,7 +1736,7 @@ def bitstring_matrix_to_ci_strs(
         A length-2 tuple of determinant lists representing the right (spin-up) and left (spin-down)
         halves of the bitstrings, respectively.
 
-        The dtype follows :func:`~qiskit_addon_sqd.counts.bitstring_matrix_to_integers`
+        The dtype follows :func:`~qiskit_sqd.counts.bitstring_matrix_to_integers`
         and depends on the number of spatial orbitals, which is half the width of
         ``bitstring_matrix``: ``int64`` below 64 orbitals, and an object array of
         Python ints from 64 on. The conversion itself is exact at any width.

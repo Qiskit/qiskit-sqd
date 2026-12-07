@@ -17,16 +17,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from qiskit.primitives import BitArray
-from qiskit_addon_sqd.counts import generate_bit_array_uniform
-from qiskit_addon_sqd.fermion import (
+from qiskit_sqd.counts import generate_bit_array_uniform
+from qiskit_sqd.fermion import (
     SCIResult,
     StandardPolicy,
     SubspacePolicy,
     diagonalize_fermionic_hamiltonian,
     solve_sci_batch,
 )
-from qiskit_addon_sqd.subsampling import partition_subsample
-from qiskit_addon_sqd.trim import TrimPolicy
+from qiskit_sqd.subsampling import partition_subsample
+from qiskit_sqd.trim import TrimPolicy
 
 
 def _hubbard_integrals(norb: int, u: float = 2.0):
@@ -80,7 +80,7 @@ def test_trim_policy_partitions_its_batches():
         seen.extend(batches)
         return result
 
-    import qiskit_addon_sqd.trim as trim_module
+    import qiskit_sqd.trim as trim_module
 
     trim_module.partition_subsample = spy_partition
     try:

@@ -29,8 +29,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from qiskit_addon_sqd.fermion import StandardPolicy, diagonalize_fermionic_hamiltonian
-from qiskit_addon_sqd.processes import process_count
+from qiskit_sqd.fermion import StandardPolicy, diagonalize_fermionic_hamiltonian
+from qiskit_sqd.processes import process_count
 
 # `tox -e mpi` selects this file with `-m mpi`; nothing else runs it. The marker alone
 # would not keep it out of `tox -e py`, where an unknown marker is not a skip and every
@@ -46,7 +46,7 @@ def _gather_outcomes(outcome: object) -> list:
     """Collect one process's outcome onto every process.
 
     Uses ``allgather`` directly rather than anything in
-    :mod:`qiskit_addon_sqd.processes`, so that a bug in the code under test cannot
+    :mod:`qiskit_sqd.processes`, so that a bug in the code under test cannot
     affect how the test reports.  Every process must reach this call on every path.
     """
     from mpi4py import MPI
@@ -89,7 +89,7 @@ def test_the_launcher_actually_started_more_than_one_process():
     """Guard the rest of the file: at one process nothing here tests anything.
 
     ``tox -e mpi`` runs under ``mpirun -n 2`` by default.  Were the launcher missing or
-    the detection in :mod:`qiskit_addon_sqd.processes` broken, every other test in this
+    the detection in :mod:`qiskit_sqd.processes` broken, every other test in this
     file would pass trivially while testing nothing collective.
     """
     assert process_count() > 1, (

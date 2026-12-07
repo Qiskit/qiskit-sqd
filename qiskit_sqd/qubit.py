@@ -92,7 +92,7 @@ def project_operator_to_subspace(
        The bitstrings in the ``bitstring_matrix`` must be unique and sorted in ascending order
        according to their unsigned integer representation. Otherwise the projection will return wrong
        results. This function does not explicitly check for uniqueness and order because
-       this can be rather time consuming. See :func:`qiskit_addon_sqd.qubit.sort_and_remove_duplicates`
+       this can be rather time consuming. See :func:`qiskit_sqd.qubit.sort_and_remove_duplicates`
        for a simple way to ensure your bitstring matrix is well-formatted.
 
     .. note::
@@ -180,7 +180,7 @@ def matrix_elements_from_pauli(
        The bitstrings in the ``bitstring_matrix`` must be unique and sorted in ascending order
        according to their unsigned integer representation. Otherwise the projection will return wrong
        results. This function does not explicitly check for uniqueness and order because
-       this can be rather time consuming. See :func:`qiskit_addon_sqd.qubit.sort_and_remove_duplicates`
+       this can be rather time consuming. See :func:`qiskit_sqd.qubit.sort_and_remove_duplicates`
        for a simple way to ensure your bitstring matrix is well-formatted.
 
     .. note::

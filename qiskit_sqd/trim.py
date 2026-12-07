@@ -13,7 +13,7 @@
 # Reminder: update the RST file in docs/apidocs when adding new interfaces.
 """Trim SQD, a schedule that screens more configurations than it diagonalizes.
 
-:func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` diagonalizes each
+:func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` diagonalizes each
 subsampled batch and keeps the best result. *Trim SQD* instead treats the batches as
 candidates to be screened: each is diagonalized, trimmed down to the configurations
 carrying the largest weight, and the survivors of all the batches are merged and
@@ -25,7 +25,7 @@ size of the merged subspace, so a set of candidates several times larger than th
 affordable subspace can be ranked for the cost of a few extra diagonalizations of that
 size.
 
-This is expressed as a :class:`~qiskit_addon_sqd.fermion.SubspacePolicy`, so it describes
+This is expressed as a :class:`~qiskit_sqd.fermion.SubspacePolicy`, so it describes
 the schedule and leaves the diagonalizations themselves to whatever ``sci_solver`` the
 caller passes.
 """
@@ -45,7 +45,7 @@ from .subsampling import partition_subsample
 
 
 class TrimPolicy:
-    """A :class:`~qiskit_addon_sqd.fermion.SubspacePolicy` that screens disjoint batches.
+    """A :class:`~qiskit_sqd.fermion.SubspacePolicy` that screens disjoint batches.
 
     Each iteration diagonalizes every batch, keeps the highest-weight CI strings of each,
     merges them, and performs one further diagonalization over the merged subspace. That
@@ -53,7 +53,7 @@ class TrimPolicy:
     seed the next one.
 
     Pass an instance as the ``policy`` argument of
-    :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian`::
+    :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian`::
 
         result = diagonalize_fermionic_hamiltonian(
             hcore,
@@ -88,7 +88,7 @@ class TrimPolicy:
         spin-beta CI string array, so trimming to a given number of *configurations*
         retains close to that many strings in each spin sector, whose product is larger.
         ``max_strings_per_trim`` and ``max_carryover`` bound the strings per sector, and the ``max_dim`` argument of
-        :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` bounds the
+        :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` bounds the
         subspace that the next iteration builds from them.
 
     Note:
@@ -116,7 +116,7 @@ class TrimPolicy:
         *screening* trims shrink each batch of the first round, once per batch; the
         *carryover* trim shrinks the merged subspace to what seeds the next iteration. The
         carryover applies the same amplitude cutoff as
-        :class:`~qiskit_addon_sqd.fermion.StandardPolicy`, then a fraction of what survives
+        :class:`~qiskit_sqd.fermion.StandardPolicy`, then a fraction of what survives
         it.
 
         Args:
@@ -125,7 +125,7 @@ class TrimPolicy:
                 amplitude over the other spin sector.
             carryover_threshold: Amplitude cutoff for the CI strings that seed the next
                 iteration, applied exactly as
-                :class:`~qiskit_addon_sqd.fermion.StandardPolicy` applies it, with the same
+                :class:`~qiskit_sqd.fermion.StandardPolicy` applies it, with the same
                 default. This bounds the weight discarded rather than the number of strings
                 kept.
             carryover_ratio: The fraction of the strings surviving ``carryover_threshold``
@@ -148,7 +148,7 @@ class TrimPolicy:
                 contributions are merged, so the merged subspace can hold up to
                 ``num_batches`` times as many strings per sector -- in practice close to
                 that, since the batches have little in common. The ``max_dim`` argument of
-                :func:`~qiskit_addon_sqd.fermion.diagonalize_fermionic_hamiltonian` is what
+                :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian` is what
                 bounds a subspace.
             max_carryover: Ceiling on the number of CI strings, per spin sector, that seed
                 the next iteration, applied together with ``carryover_ratio`` to the
@@ -158,7 +158,7 @@ class TrimPolicy:
 
         Note:
             Neither ceiling constrains a solver that selects its own carryover through
-            :attr:`~qiskit_addon_sqd.fermion.SCIResult.carryover`, whose selection is used
+            :attr:`~qiskit_sqd.fermion.SCIResult.carryover`, whose selection is used
             as given.
 
         Raises:
@@ -221,7 +221,7 @@ class TrimPolicy:
         """Carry over the highest-weight CI strings of the merged diagonalization.
 
         The amplitude cutoff is applied exactly as
-        :class:`~qiskit_addon_sqd.fermion.StandardPolicy` applies it, with the same default,
+        :class:`~qiskit_sqd.fermion.StandardPolicy` applies it, with the same default,
         and ``carryover_ratio`` and ``max_carryover`` then bound the count, which the cutoff
         alone does not. The treatment of ``symmetrize_spin`` is the same too: it ranks the
         two sectors together before merging them.

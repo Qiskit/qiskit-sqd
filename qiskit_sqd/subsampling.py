@@ -112,7 +112,7 @@ def partition_subsample(
 
     This is intended for use with a solver that screens the batches against one another
     and merges what they retain, such as
-    :class:`~qiskit_addon_sqd.trim.TrimPolicy`. Independently drawn batches overlap
+    :class:`~qiskit_sqd.trim.TrimPolicy`. Independently drawn batches overlap
     heavily, because the high-probability bitstrings are likely to be drawn into every
     batch. That both shrinks the pool of distinct candidates below
     ``samples_per_batch * num_batches`` and biases the screening, since a bitstring
