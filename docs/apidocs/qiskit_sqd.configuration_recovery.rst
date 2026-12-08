@@ -10,3 +10,4 @@ Configuration recovery (:mod:`qiskit_sqd.configuration_recovery`)
 .. currentmodule:: qiskit_sqd.configuration_recovery
 
 .. autofunction:: recover_configurations
+.. autofunction:: recover_configurations_single_species
