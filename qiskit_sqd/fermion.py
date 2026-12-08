@@ -21,9 +21,8 @@ from dataclasses import dataclass
 from typing import Protocol, cast, runtime_checkable
 
 import numpy as np
-from jax import Array, config, grad, jit, vmap
+from jax import Array, config, jit, vmap
 from jax import numpy as jnp
-from jax.scipy.linalg import expm
 from pyscf import fci
 from pyscf.fci.selected_ci import (
     _as_SCIvector,
@@ -34,8 +33,6 @@ from pyscf.fci.selected_ci import (
     spin_square,
 )
 from qiskit.primitives import BitArray
-from qiskit.utils.deprecation import deprecate_func
-from scipy import linalg as LA
 
 from .configuration_recovery import recover_configurations
 from .counts import bit_array_to_arrays, bitstring_matrix_to_integers
@@ -43,17 +40,6 @@ from .processes import run_on_control_process
 from .subsampling import postselect_by_hamming_right_and_left, subsample
 
 config.update("jax_enable_x64", True)  # To deal with large integers
-
-_ORBITAL_OPTIMIZATION_DEPRECATION = dict(
-    since="0.13.0",
-    package_name="qiskit-addon-sqd",
-    removal_timeline="no earlier than v0.15.0",
-    additional_msg=(
-        "Orbital optimization is now supported by the ffsim package. See "
-        "https://quantum.cloud.ibm.com/docs/addons/qiskit-addon-sqd/guides/optimize-orbitals "
-        "for a guide on how to optimize the Hamiltonian basis with ffsim."
-    ),
-)
 
 
 @dataclass(frozen=True)
@@ -914,8 +900,8 @@ def _run_callback(callback: Callable[[list[SCIResult]], None], results: list[SCI
     """Call the callback, discarding its return value so that it is not broadcast.
 
     The callback is annotated to return ``None``, but nothing enforces it. Were its return
-    value broadcast, one that cannot be pickled would fail on the control process inside
-    the broadcast, before anything was sent, and leave the other processes waiting.
+    value broadcast, one that cannot be pickled would turn a working callback into an
+    error.
     """
     callback(results)
 
@@ -1363,6 +1349,9 @@ def solve_sci_batch(
 
     Returns:
         The results of the diagonalizations in the subspaces given by ci_strings.
+
+    Raises:
+        ValueError: A subspace has no spin-alpha or no spin-beta CI strings.
     """
     return [
         solve_sci(
@@ -1408,7 +1397,16 @@ def solve_sci(
 
     Returns:
         The diagonalization result.
+
+    Raises:
+        ValueError: The subspace has no spin-alpha or no spin-beta CI strings.
     """
+    strings_a, strings_b = ci_strings
+    if not len(strings_a) or not len(strings_b):
+        raise ValueError(
+            "Cannot diagonalize in an empty subspace: got "
+            f"{len(strings_a)} spin-alpha and {len(strings_b)} spin-beta CI strings."
+        )
     norb, _ = one_body_tensor.shape
 
     myci = fci.selected_ci.SelectedCI()
@@ -1546,162 +1544,6 @@ def solve_fermion(
     return e_sci, sci_state, avg_occupancy, spin_squared
 
 
-@deprecate_func(**_ORBITAL_OPTIMIZATION_DEPRECATION)
-def optimize_orbitals(
-    bitstring_matrix: tuple[np.ndarray, np.ndarray] | np.ndarray,
-    /,
-    hcore: np.ndarray,
-    eri: np.ndarray,
-    k_flat: np.ndarray,
-    *,
-    open_shell: bool = False,
-    spin_sq: float = 0.0,
-    num_iters: int = 10,
-    num_steps_grad: int = 10_000,
-    learning_rate: float = 0.01,
-    **kwargs,
-) -> tuple[float, np.ndarray, tuple[np.ndarray, np.ndarray]]:
-    """Optimize orbitals to produce a minimal ground state.
-
-    The process involves iterating over 3 steps:
-
-    For ``num_iters`` iterations:
-        - Rotate the integrals with respect to the parameters, ``k_flat``
-        - Diagonalize and approximate the groundstate energy and wavefunction amplitudes
-        - Optimize ``k_flat`` using gradient descent and the wavefunction
-          amplitudes found in Step 2
-
-    Refer to `Sec. II A 4 <https://arxiv.org/pdf/2405.05068>`_ for more detailed
-    discussion on this orbital optimization technique.
-
-    Args:
-        bitstring_matrix: A set of configurations defining the subspace onto which the Hamiltonian
-            will be projected and diagonalized.
-
-            This may be specified in two ways:
-
-            - Bitstring matrix: A 2D ``numpy.ndarray`` of ``bool`` values, where each row represents a bitstring.
-              The spin-up configurations should occupy column indices ``(N, N/2]``, and the spin-down configurations
-              should occupy column indices ``(N/2, 0]``, where ``N`` is the number of qubits.
-
-            - CI strings: A tuple of two sequences containing integer representations of spin-up and spin-down
-              determinants, respectively. The expected format is ``([a_str_0, ..., a_str_N], [b_str_0, ..., b_str_M])``.
-
-        hcore: Core Hamiltonian matrix representing single-electron integrals
-        eri: Electronic repulsion integrals representing two-electron integrals
-        k_flat: 1D array defining the orbital transform, ``K``. The array should specify the upper
-            triangle of the anti-symmetric transform operator in row-major order, excluding the diagonal.
-        open_shell: A flag specifying whether configurations from the left and right
-            halves of the bitstrings should be kept separate. If ``False``, CI strings
-            from the left and right halves of the bitstrings are combined into a single
-            set of unique configurations and used for both the alpha and beta subspaces.
-        spin_sq: Target value for the total spin squared for the ground state
-        num_iters: The number of iterations of orbital optimization to perform
-        num_steps_grad: The number of steps of gradient descent to perform
-            during each optimization iteration
-        learning_rate: The learning rate to use during gradient descent
-        **kwargs: Keyword arguments to pass to `pyscf.fci.selected_ci.kernel_fixed_space <https://pyscf.org/pyscf_api_docs/pyscf.fci.html#pyscf.fci.selected_ci.kernel_fixed_space>`_
-
-    Returns:
-        - The groundstate energy found during the last optimization iteration
-        - An optimized 1D array defining the orbital transform
-        - Tuple containing orbital occupancies for spin-up and spin-down orbitals. Formatted as: ``(array([occ_a_0, ..., occ_a_N]), array([occ_b_0, ..., occ_b_N]))``
-
-    """
-    norb = hcore.shape[0]
-    num_params = (norb**2 - norb) // 2
-    if len(k_flat) != num_params:
-        raise ValueError(
-            f"k_flat must specify the upper triangle of the transform matrix. k_flat length is {len(k_flat)}. "
-            f"Expected {num_params}."
-        )
-    if isinstance(bitstring_matrix, tuple):
-        ci_strs = bitstring_matrix
-    else:
-        ci_strs = bitstring_matrix_to_ci_strs(bitstring_matrix, open_shell=open_shell)
-    ci_strs = _check_ci_strs(ci_strs)
-
-    num_up = format(ci_strs[0][0], "b").count("1")
-    num_dn = format(ci_strs[1][0], "b").count("1")
-
-    # TODO: Need metadata showing the optimization history
-    ## hcore and eri in physicist ordering
-    k_flat = k_flat.copy()
-    eri_phys = np.asarray(eri.transpose(0, 2, 3, 1), order="C")  # physicist ordering
-    for _ in range(num_iters):
-        # Rotate integrals
-        hcore_rot, eri_rot = rotate_integrals(hcore, eri_phys, k_flat)
-        eri_rot_chem = np.asarray(eri_rot.transpose(0, 3, 1, 2), order="C")  # chemist ordering
-
-        # Solve for ground state with respect to optimized integrals
-        myci = fci.selected_ci.SelectedCI()
-        myci = fci.addons.fix_spin_(myci, ss=spin_sq)
-        e_qsci, amplitudes = fci.selected_ci.kernel_fixed_space(
-            myci,
-            hcore_rot,
-            eri_rot_chem,
-            norb,
-            (num_up, num_dn),
-            ci_strs,
-            **kwargs,
-        )
-
-        # Generate the one and two-body reduced density matrices from latest wavefunction amplitudes
-        dm1, dm2_chem = myci.make_rdm12(amplitudes, norb, (num_up, num_dn))
-        dm2 = np.asarray(dm2_chem.transpose(0, 2, 3, 1), order="C")
-        dm1a, dm1b = myci.make_rdm1s(amplitudes, norb, (num_up, num_dn))
-        avg_occupancy = (np.diagonal(dm1a), np.diagonal(dm1b))
-
-        # TODO: Expose the momentum parameter as an input option
-        # Optimize the basis rotations
-        _optimize_orbitals_sci(
-            k_flat, learning_rate, 0.9, num_steps_grad, dm1, dm2, hcore, eri_phys
-        )
-
-    return e_qsci, k_flat, avg_occupancy
-
-
-@deprecate_func(**_ORBITAL_OPTIMIZATION_DEPRECATION)
-def rotate_integrals(
-    hcore: np.ndarray, eri: np.ndarray, k_flat: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    r"""Perform a similarity transform on the integrals.
-
-    The transformation is described as:
-
-    .. math::
-
-       \hat{\widetilde{H}} = \hat{U^{\dagger}}(k)\hat{H}\hat{U}(k)
-
-    For more information on how :math:`\hat{U}` and :math:`\hat{U^{\dagger}}` are generated from ``k_flat``
-    and applied to the one- and two-body integrals, refer to `Sec. II A 4 <https://arxiv.org/pdf/2405.05068>`_.
-
-    Args:
-        hcore: Core Hamiltonian matrix representing single-electron integrals
-        eri: Electronic repulsion integrals representing two-electron integrals
-        k_flat: 1D array defining the orbital transform, ``K``. The array should specify the upper
-            triangle of the anti-symmetric transform operator in row-major order, excluding the diagonal.
-
-    Returns:
-        - The rotated core Hamiltonian matrix
-        - The rotated ERI matrix
-
-    """
-    norb = hcore.shape[0]
-    num_params = (norb**2 - norb) // 2
-    if len(k_flat) != num_params:
-        raise ValueError(
-            f"k_flat must specify the upper triangle of the transform matrix. k_flat length is {len(k_flat)}. "
-            f"Expected {num_params}."
-        )
-    K = _antisymmetric_matrix_from_upper_tri(k_flat, norb)
-    U = LA.expm(K)
-    hcore_rot = np.matmul(np.transpose(U), np.matmul(hcore, U))
-    eri_rot = np.einsum("pqrs, pi, qj, rk, sl->ijkl", eri, U, U, U, U, optimize=True)
-
-    return np.array(hcore_rot), np.array(eri_rot)
-
-
 def bitstring_matrix_to_ci_strs(
     bitstring_matrix: np.ndarray, open_shell: bool = False
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -1767,12 +1609,6 @@ def enlarge_batch_from_transitions(
     return np.array(bitstring_matrix_augmented)
 
 
-def _antisymmetric_matrix_from_upper_tri(k_flat: np.ndarray, k_dim: int) -> Array:
-    """Create an anti-symmetric matrix given the upper triangle."""
-    upper = jnp.zeros((k_dim, k_dim)).at[jnp.triu_indices(k_dim, k=1)].set(k_flat)
-    return upper - upper.T
-
-
 def _check_ci_strs(
     ci_strs: tuple[np.ndarray, np.ndarray],
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -1796,52 +1632,6 @@ def _check_ci_strs(
             )
 
     return np.sort(np.unique(addr_up)), np.sort(np.unique(addr_dn))
-
-
-def _optimize_orbitals_sci(
-    k_flat: np.ndarray,
-    learning_rate: float,
-    momentum: float,
-    num_steps: int,
-    dm1: np.ndarray,
-    dm2: np.ndarray,
-    hcore: np.ndarray,
-    eri: np.ndarray,
-) -> None:
-    """Optimize orbital rotation parameters in-place using gradient descent.
-
-    This procedure is described in `Sec. II A 4 <https://arxiv.org/pdf/2405.05068>`_.
-    """
-    prev_update: np.ndarray = np.zeros(len(k_flat))
-    for _ in range(num_steps):
-        grad = np.asarray(_SCISCF_Energy_contract_grad(dm1, dm2, hcore, eri, k_flat))
-        prev_update = learning_rate * grad + momentum * prev_update
-        k_flat -= prev_update
-
-
-def _SCISCF_Energy_contract(
-    dm1: np.ndarray,
-    dm2: np.ndarray,
-    hcore: np.ndarray,
-    eri: np.ndarray,
-    k_flat: np.ndarray,
-) -> Array:
-    """Calculate gradient.
-
-    The gradient can be calculated by contracting the bare one and two-body
-    reduced density matrices with the gradients of the of the one and two-body
-    integrals with respect to the rotation parameters, ``k_flat``.
-    """
-    K = _antisymmetric_matrix_from_upper_tri(k_flat, hcore.shape[0])
-    U = expm(K)
-    hcore_rot = jnp.matmul(jnp.transpose(U), jnp.matmul(hcore, U))
-    eri_rot = jnp.einsum("pqrs, pi, qj, rk, sl->ijkl", eri, U, U, U, U)
-    grad = jnp.sum(dm1 * hcore_rot) + jnp.sum(dm2 * eri_rot / 2.0)
-
-    return grad
-
-
-_SCISCF_Energy_contract_grad = jit(grad(_SCISCF_Energy_contract, argnums=4))
 
 
 def _apply_excitation_single(

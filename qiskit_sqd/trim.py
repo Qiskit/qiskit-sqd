@@ -44,6 +44,18 @@ from .fermion import (
 from .subsampling import partition_subsample
 
 
+def _interleave(ranked: list[np.ndarray]) -> np.ndarray:
+    """Interleave ranked lists, keeping each string's first occurrence.
+
+    The first string of every list comes first, then the second of every list, and so on.
+    So any prefix holds the top strings of every list, and a string in several lists sits
+    at its earliest position.
+    """
+    positions = np.concatenate([np.arange(len(r)) for r in ranked])
+    order = np.argsort(positions, kind="stable")  # ties keep batch order
+    return _unique_with_order_preserved(np.concatenate(ranked)[order])
+
+
 class TrimPolicy:
     """A :class:`~qiskit_sqd.fermion.SubspacePolicy` that screens disjoint batches.
 
@@ -75,6 +87,9 @@ class TrimPolicy:
     independently would overlap heavily, which shrinks the pool of distinct candidates and
     gives a bitstring appearing in several batches several chances to survive the trim.
     Because that follows from what this schedule does, it is not something to configure.
+    It also means that every batch needs a bitstring of its own, so there must be at least
+    ``num_batches`` bitstrings to divide; with fewer, this policy raises ``ValueError``
+    rather than diagonalize a batch that has nothing to screen.
 
     What this makes disjoint is the configurations. The per-spin CI string arrays derived
     from them can still share strings between batches, since two configurations may agree
@@ -197,15 +212,9 @@ class TrimPolicy:
             )
             kept_a.append(strings_a)
             kept_b.append(strings_b)
-        # Merge with the order preserved, not by sorting: the batches were each ranked by
-        # weight, and a string ranked highly by its own batch has to stay early, since that
-        # is what a later truncation to max_dim keeps.
-        return [
-            (
-                _unique_with_order_preserved(np.concatenate(kept_a)),
-                _unique_with_order_preserved(np.concatenate(kept_b)),
-            )
-        ]
+        # A later truncation to max_dim keeps a prefix, so the batches are interleaved:
+        # any prefix then holds the top strings of every batch.
+        return [(_interleave(kept_a), _interleave(kept_b))]
 
     def select_result(self, results: list[SCIResult]) -> SCIResult:
         """Report the merged diagonalization, which is the only result of the last round."""
@@ -232,7 +241,30 @@ class TrimPolicy:
         )
 
     def prepare_subspaces(self, request: SubspaceRequest) -> list[tuple[np.ndarray, np.ndarray]]:
-        """Divide one pool of bitstrings among the batches, so that they are disjoint."""
+        """Divide one pool of bitstrings among the batches, so that they are disjoint.
+
+        Raises:
+            ValueError: There are fewer bitstrings than ``num_batches``, so some batch
+                would hold none. Such a batch offers no candidates to screen, and on the
+                first iteration, before there is any carryover, its subspace would have
+                no strings at all.
+        """
+        num_bitstrings = len(request.bitstrings)
+        if num_bitstrings < request.num_batches:
+            message = (
+                "TrimPolicy divides the bitstrings among num_batches disjoint batches, so "
+                "it needs at least one bitstring per batch, but iteration "
+                f"{request.iteration} has {num_bitstrings} bitstrings to divide among "
+                f"num_batches={request.num_batches}."
+            )
+            # With no bitstrings at all, no num_batches and no other policy would help:
+            # the samples themselves are missing, so suggest neither.
+            if num_bitstrings:
+                message += (
+                    f" Lower num_batches to at most {num_bitstrings}, or use "
+                    "StandardPolicy, which draws each batch independently."
+                )
+            raise ValueError(message)
         batches, batch_probabilities = partition_subsample(
             request.bitstrings,
             request.probabilities,

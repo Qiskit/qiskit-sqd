@@ -123,8 +123,6 @@ _inlined_apis = [
     ("qiskit_sqd.fermion", "bitstring_matrix_to_ci_strs"),
     ("qiskit_sqd.fermion", "enlarge_batch_from_transitions"),
     ("qiskit_sqd.fermion", "solve_fermion"),
-    ("qiskit_sqd.fermion", "optimize_orbitals"),
-    ("qiskit_sqd.fermion", "rotate_integrals"),
     ("qiskit_sqd.qubit", "solve_qubit"),
     ("qiskit_sqd.qubit", "project_operator_to_subspace"),
     ("qiskit_sqd.qubit", "project_operator_to_subspace"),

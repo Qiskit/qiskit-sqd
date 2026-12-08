@@ -125,7 +125,9 @@ def partition_subsample(
     rather than a slice of it by probability.
 
     If the input holds fewer than ``samples_per_batch * num_batches`` bitstrings, the
-    whole input is used as the pool and the batches come out correspondingly smaller.
+    whole input is used as the pool and the batches come out correspondingly smaller. If
+    it holds fewer than ``num_batches``, some of the batches are empty; there are always
+    ``num_batches`` of them.
 
     Note:
         What this makes disjoint is the *bitstrings*, and hence the configurations. The CI

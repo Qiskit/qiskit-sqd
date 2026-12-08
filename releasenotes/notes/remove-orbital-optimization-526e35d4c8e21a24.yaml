@@ -1,0 +1,4 @@
+---
+upgrade:
+  - |
+    Removed ``qiskit_sqd.fermion.optimize_orbitals`` and ``qiskit_sqd.fermion.rotate_integrals``, which were deprecated in version 0.13.0. Use the `ffsim <https://github.com/qiskit-community/ffsim>`__ package to optimize the Hamiltonian basis instead, as shown in the :doc:`/guides/optimize_orbitals` guide.

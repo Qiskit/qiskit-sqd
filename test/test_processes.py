@@ -14,8 +14,8 @@
 
 These run in one process and cover the MPI branches that ``test_mpi.py`` exercises
 for real, so that the coverage job, which does not run under ``mpirun``, measures
-them.  The fake's ``bcast`` round-trips through ``pickle`` on every rank, the root
-included, as mpi4py's does.
+them.  :func:`run_on_control_process` does its own pickling, so the fake only needs to
+move a length and a buffer of bytes between ranks.
 """
 
 from __future__ import annotations
@@ -30,19 +30,29 @@ from qiskit_sqd.processes import run_on_control_process
 class _FakeComm:
     """Stands in for ``MPI.COMM_WORLD`` on one rank.
 
-    On the root, ``bcast`` returns a pickle round trip of what it was given.  On any
-    other rank it returns a round trip of ``received``, which plays the root's send.
+    On the root, what is sent is recorded in ``sent``.  Any other rank receives
+    ``received``, which plays the root's send: an outcome to pickle, or bytes to pass
+    on unchanged.
     """
 
     def __init__(self, received=None):
-        self.received = received
+        self.received = received if isinstance(received, bytes) else pickle.dumps(received)
         self.sent = []
 
+    def _is_root(self, root):
+        return processes.process_index() == root
+
     def bcast(self, obj, root=0):
-        if processes.process_index() == root:
-            self.sent.append(obj)
-            return pickle.loads(pickle.dumps(obj))
-        return pickle.loads(pickle.dumps(self.received))
+        return obj if self._is_root(root) else len(self.received)
+
+    def Bcast(self, buf, root=0):
+        if self._is_root(root):
+            self.sent.append(bytes(buf))
+        else:
+            buf[:] = self.received
+
+    def sent_outcomes(self):
+        return [pickle.loads(data) for data in self.sent]
 
 
 @pytest.fixture
@@ -117,7 +127,7 @@ def test_control_process_returns_the_broadcast_value(as_rank):
 
     assert run_on_control_process(func, 3, key="value") == {"energy": -1.5}
     assert calls == [((3,), {"key": "value"})]
-    assert comm.sent == [(True, {"energy": -1.5})]
+    assert comm.sent_outcomes() == [(True, {"energy": -1.5})]
 
 
 def test_control_process_raises_a_copy_chained_from_the_original(as_rank):
@@ -146,7 +156,7 @@ def test_control_process_substitutes_an_exception_pickle_cannot_round_trip(as_ra
     assert f"{__name__}.{type(exc).__qualname__}" in message
     assert "refine: deliberate failure" in message
     assert info.value.__cause__ is exc
-    [(ok, sent)] = comm.sent
+    [(ok, sent)] = comm.sent_outcomes()
     assert not ok
     assert type(sent) is RuntimeError
 
@@ -157,6 +167,46 @@ def test_substitute_survives_an_exception_whose_message_raises(as_rank):
     with pytest.raises(RuntimeError, match="<message unavailable>") as info:
         run_on_control_process(_raise, exc)
     assert info.value.__cause__ is exc
+
+
+def test_control_process_substitutes_a_return_value_pickle_cannot_send(as_rank):
+    comm = _FakeComm()
+    as_rank(0, comm)
+    with pytest.raises(RuntimeError, match=r"builtins\.function returned on the control") as info:
+        run_on_control_process(lambda: lambda: None)
+    assert info.value.__cause__ is not None
+    [(ok, sent)] = comm.sent_outcomes()
+    assert not ok
+    assert type(sent) is RuntimeError
+
+
+def test_substitute_survives_a_return_value_whose_pickle_error_message_raises(as_rank):
+    class Unpicklable:
+        def __reduce__(self):
+            raise UnprintableError("ignored")
+
+    comm = _FakeComm()
+    as_rank(0, comm)
+    with pytest.raises(RuntimeError, match="<message unavailable>") as info:
+        run_on_control_process(Unpicklable)
+    assert isinstance(info.value.__cause__, UnprintableError)
+    [(ok, sent)] = comm.sent_outcomes()
+    assert not ok
+    assert type(sent) is RuntimeError
+
+
+def test_control_process_reports_a_return_value_pickle_cannot_reconstruct(as_rank):
+    as_rank(0, _FakeComm())
+    with pytest.raises(RuntimeError, match="could not be unpickled") as info:
+        run_on_control_process(lambda: UnreconstructableError("stage", "detail"))
+    assert isinstance(info.value.__cause__, TypeError)
+
+
+def test_other_process_reports_a_payload_pickle_cannot_reconstruct(as_rank):
+    as_rank(1, _FakeComm(received=pickle.dumps((True, UnreconstructableError("a", "b")))))
+    with pytest.raises(RuntimeError, match="could not be unpickled") as info:
+        run_on_control_process(lambda: None)
+    assert isinstance(info.value.__cause__, TypeError)
 
 
 def test_other_process_returns_the_broadcast_value_without_calling_func(as_rank):
@@ -189,3 +239,8 @@ def test_serial_process_group_is_one_control_process():
     assert processes.process_count() == 1
     assert processes.process_index() == 0
     assert processes.is_control_process()
+
+
+def test_broadcast_goes_through_the_communicator(as_rank):
+    as_rank(0, _FakeComm())
+    assert processes.broadcast("sent") == "sent"

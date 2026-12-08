@@ -30,7 +30,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from qiskit_sqd.fermion import StandardPolicy, diagonalize_fermionic_hamiltonian
-from qiskit_sqd.processes import process_count
+from qiskit_sqd.processes import process_count, run_on_control_process
 
 # `tox -e mpi` selects this file with `-m mpi`; nothing else runs it. The marker alone
 # would not keep it out of `tox -e py`, where an unknown marker is not a skip and every
@@ -164,7 +164,7 @@ def test_a_callback_may_return_an_unpicklable_value():
     """What the callback returns is discarded, not broadcast.
 
     The callback is annotated to return None, but nothing enforces it. Broadcasting its
-    return value would make one that cannot be pickled fail on the control process alone.
+    return value would turn one that cannot be pickled into an error.
     """
     problem = _tiny_problem(valid=True)
     problem["callback"] = lambda results: lambda: None
@@ -230,3 +230,19 @@ def test_an_exception_that_cannot_be_sent_is_replaced_on_every_process(make_erro
     message = messages.pop()
     assert type(make_error()).__qualname__ in message
     assert "refine: deliberate failure" in message
+
+
+def test_a_return_value_that_cannot_be_sent_is_replaced_on_every_process():
+    """A return value pickle cannot round-trip must become one RuntimeError everywhere.
+
+    Pickling it inside the broadcast would raise on the control process alone, before
+    anything was sent, and leave the others waiting.
+    """
+    outcome = _record(lambda: run_on_control_process(lambda: lambda: None))
+    outcomes = _gather_outcomes(outcome)
+
+    names = {name for name, _ in outcomes}
+    assert names == {"RuntimeError"}, f"expected RuntimeError on every process: {outcomes}"
+    messages = {message for _, message in outcomes}
+    assert len(messages) == 1, f"processes disagreed on the message: {outcomes}"
+    assert "builtins.function returned on the control process" in messages.pop()
