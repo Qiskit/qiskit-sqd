@@ -1,0 +1,22 @@
+---
+upgrade:
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
+    validates its inputs and raises :class:`ValueError` on any that it cannot
+    handle correctly. Previously, such inputs gave a wrong result, NaN, or an
+    exception of another type. In particular, ``probabilities`` must now be
+    finite, non-negative, and not all zero. Negative probabilities were
+    previously replaced by their absolute values.
+fixes:
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` no
+    longer returns a bitstring with the wrong Hamming weight when a half needs
+    correcting but none of its candidate bits has a nonzero flip probability.
+    It now raises :class:`ValueError`. This can happen only when
+    ``avg_occupancies`` is inconsistent with ``num_elec_a`` and
+    ``num_elec_b``.
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
+    gives the correct result for a ``bitstring_matrix`` of ``0``/``1``
+    integers, by converting it to ``bool``. Previously, the integers were
+    used as indices rather than as a mask.
