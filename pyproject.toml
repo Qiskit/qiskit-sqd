@@ -172,12 +172,15 @@ minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
 wheel.packages = ["qiskit_sqd"]
 
-# Ship the vendored qiskit-sqd-hpc headers (a git submodule) in the sdist
-# so that source installs can compile the extension without needing to fetch
-# submodules separately.
+# Ship only the parts of the qiskit-sqd-hpc submodule the extension builds
+# against, so source installs need no submodule fetch.  Exclude the rest:
+# scikit-build-core otherwise packs every file that is not gitignored,
+# including the submodule's vendored test and benchmark dependencies.
+sdist.exclude = ["deps/qiskit-sqd-hpc/**"]
 sdist.include = [
     "deps/qiskit-sqd-hpc/include/**",
     "deps/qiskit-sqd-hpc/LICENSE.txt",
+    "deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md",
 ]
 
 [tool.cibuildwheel]
