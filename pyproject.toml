@@ -43,7 +43,7 @@ fulqrum = [
     "primme>=3.2.3",
 ]
 sbd = [
-    "sbd-eigensolver>=1.6.1",
+    "sbd-eigensolver>=1.7.3",
 ]
 dev = [
     "qiskit-sqd[test,nbtest,lint,docs]",

@@ -1,0 +1,5 @@
+---
+upgrade:
+  - |
+    The ``sbd`` extra now requires ``sbd-eigensolver`` 1.7.3 or later, the
+    first release that supports ``qiskit_sqd``.
