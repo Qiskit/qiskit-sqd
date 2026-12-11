@@ -192,6 +192,11 @@ sdist.include = [
 build = "cp311-* cp312-* cp313-* cp314-*"
 skip = "*-win32 pp* *_i686 *-musllinux* cp314-macosx_x86_64"
 build-frontend = "build"
+# One abi3 wheel per platform serves CPython 3.12 and later; cibuildwheel tests
+# it on each later version rather than rebuilding.  nanobind's stable ABI needs
+# 3.12, so cp311 still gets a version-specific wheel.  Set here rather than in
+# [tool.scikit-build] because the universal wheel must stay Pythonless.
+config-settings = { "wheel.py-api" = "cp312" }
 # Smoke-test each built wheel: confirm the compiled extension is present and
 # that accelerated recovery runs.  Installing the wheel pulls in all of its
 # dependencies, so test-requires lists only what the smoke test adds.
