@@ -27,28 +27,25 @@ namespace nb = nanobind;
 
 using qiskit_sqd_accel::DynamicBitset;
 
-namespace
-{
-
 // Accelerated configuration recovery.
 //
 // The bitstring matrix is expected in the *C++ bit convention* used by
-// Qiskit::sqd::recover_configurations: within each row, the first
-// `partition_size` columns are the alpha (right/lower) orbitals and the next
-// `partition_size` columns are the beta (left/upper) orbitals, with column j
-// mapping to bit j.  The Python wrapper is responsible for translating the
-// public numpy layout into this convention (and back), which keeps the
-// orientation logic in Python where it is easy to test.
+// Qiskit::sqd::recover_configurations: within each row, the first `norb`
+// columns are the alpha (right/lower) orbitals and the next `norb` columns are
+// the beta (left/upper) orbitals, with column j mapping to bit j.  The Python
+// wrapper is responsible for translating the public numpy layout into this
+// convention (and back), which keeps the orientation logic in Python where it
+// is easy to test.
 //
-// - bitstring_matrix: (num_samples, 2 * partition_size) array of uint8 (0/1)
+// - bitstring_matrix: (num_samples, 2 * norb) array of uint8 (0/1)
 // - probabilities: (num_samples,) array of float64
-// - occ_alpha, occ_beta: (partition_size,) arrays of float64
+// - occ_alpha, occ_beta: (norb,) arrays of float64
 // - num_elec_a, num_elec_b: target Hamming weights for alpha and beta
 // - seed: seed for the std::mt19937_64 used internally
 //
 // Returns (corrected_matrix, corrected_probs) with corrected_matrix in the same
 // convention as the input.
-std::pair<
+static std::pair<
     nb::ndarray<nb::numpy, std::uint8_t, nb::ndim<2>>,
     nb::ndarray<nb::numpy, double, nb::ndim<1>>>
 recover_configurations(
@@ -61,7 +58,6 @@ recover_configurations(
 {
     const std::size_t num_samples = bitstring_matrix.shape(0);
     const std::size_t num_bits = bitstring_matrix.shape(1);
-    const std::size_t partition_size = occ_alpha.size();
 
     // Build the inputs for the C++ implementation.
     std::vector<DynamicBitset> bitstrings;
@@ -108,8 +104,6 @@ recover_configurations(
     }
     nb::capsule probs_owner(out_p, [](void *p) noexcept { delete[] static_cast<double *>(p); });
 
-    (void)partition_size;
-
     return {
         nb::ndarray<nb::numpy, std::uint8_t, nb::ndim<2>>(
             out_mat, {out_rows, num_bits}, mat_owner
@@ -117,8 +111,6 @@ recover_configurations(
         nb::ndarray<nb::numpy, double, nb::ndim<1>>(out_p, {out_rows}, probs_owner),
     };
 }
-
-} // namespace
 
 NB_MODULE(_accel, m)
 {
