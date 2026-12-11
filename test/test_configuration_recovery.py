@@ -377,6 +377,8 @@ def _valid_inputs():
     [
         pytest.param({"bs_mat": np.array([True, False, True, False])}, id="1d-matrix"),
         pytest.param({"bs_mat": np.zeros((2, 5), dtype=bool)}, id="odd-width"),
+        pytest.param({"num_a": -1}, id="negative-alpha"),
+        pytest.param({"num_b": -1}, id="negative-beta"),
         pytest.param({"num_a": 3}, id="too-many-alpha"),
         pytest.param({"num_b": 3}, id="too-many-beta"),
         pytest.param({"probs": np.array([0.5, -0.5])}, id="negative-probability"),
@@ -399,6 +401,25 @@ def test_invalid_inputs_raise(replace):
         recover_configurations(
             args["bs_mat"], args["probs"], args["occs"], args["num_a"], args["num_b"], 1
         )
+
+
+@pytest.mark.parametrize(
+    "num_a, num_b", [(1.5, 1), (1, 1.5), (1.0, 1)], ids=["alpha", "beta", "integral-float"]
+)
+def test_non_integer_electron_counts_raise(num_a, num_b):
+    bs_mat, probs, occs, _, _ = _valid_inputs()
+    with pytest.raises(TypeError):
+        recover_configurations(bs_mat, probs, occs, num_a, num_b, rand_seed=1)
+
+
+def test_numpy_integer_electron_counts_accepted():
+    bs_mat, probs, occs, num_a, num_b = _valid_inputs()
+    expected = recover_configurations(bs_mat, probs, occs, num_a, num_b, rand_seed=1)
+    actual = recover_configurations(
+        bs_mat, probs, occs, np.int64(num_a), np.uint8(num_b), rand_seed=1
+    )
+    np.testing.assert_array_equal(actual[0], expected[0])
+    np.testing.assert_array_equal(actual[1], expected[1])
 
 
 @pytest.mark.parametrize(

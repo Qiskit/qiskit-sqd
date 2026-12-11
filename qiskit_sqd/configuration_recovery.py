@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import operator
 from collections import defaultdict
 from collections.abc import Sequence
 
@@ -59,6 +60,7 @@ def recover_configurations(
         A refined bitstring matrix and an updated probability array.
 
     Raises:
+        TypeError: The numbers of electrons must be integers.
         ValueError: The numbers of electrons must be non-negative.
         ValueError: ``bitstring_matrix`` must be 2D, with an even number of columns.
         ValueError: The numbers of electrons must not exceed the number of spatial orbitals.
@@ -73,6 +75,14 @@ def recover_configurations(
         [1]: J. Robledo-Moreno, et al., `Chemistry Beyond Exact Solutions on a Quantum-Centric Supercomputer <https://arxiv.org/abs/2405.05068>`_,
              arXiv:2405.05068 [quant-ph].
     """
+    try:
+        num_elec_a = operator.index(num_elec_a)
+        num_elec_b = operator.index(num_elec_b)
+    except TypeError:
+        raise TypeError(
+            "The numbers of electrons must be integers, not "
+            f"{type(num_elec_a).__name__} and {type(num_elec_b).__name__}."
+        ) from None
     if num_elec_a < 0 or num_elec_b < 0:
         raise ValueError("The numbers of electrons must be specified as non-negative integers.")
 
