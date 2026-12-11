@@ -18,6 +18,7 @@ from __future__ import annotations
 import operator
 from collections import defaultdict
 from collections.abc import Sequence
+from typing import cast
 
 import numpy as np
 
@@ -141,11 +142,18 @@ def recover_configurations(
     if bitstring_matrix.shape[0] == 0:
         return np.empty((0, 2 * norb), dtype=bool), np.empty(0)
 
-    return _recover_configurations(
-        bitstring_matrix, probabilities, (occ_a, occ_b), num_elec_a, num_elec_b, rand_seed
+    # The candidate decorator erases the signature, so mypy sees the call return Any.
+    return cast(
+        "tuple[np.ndarray, np.ndarray]",
+        _recover_configurations(
+            bitstring_matrix, probabilities, (occ_a, occ_b), num_elec_a, num_elec_b, rand_seed
+        ),
     )
 
 
+# A protected candidate (see _coheriq_domain): engines may override this
+# instead of recover_configurations, to inherit the checks above.
+@_acceleration_candidate
 def _recover_configurations(
     bitstring_matrix: np.ndarray,
     probabilities: np.ndarray,

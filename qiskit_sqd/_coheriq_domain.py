@@ -18,6 +18,15 @@ acceleration and ships a pure-Python default implementation.  An engine (the
 implementation, selected via ``coheriq.enable_engine`` or the
 ``QISKIT_SQD_ENGINE`` environment variable.
 
+A candidate whose name starts with an underscore is not part of the
+public API, but it is part of the engine API: an engine may override it,
+much like a protected member in C++.  A public candidate that validates
+its inputs typically delegates to such a private candidate, so an engine
+can choose its entry point.  One that validates its own inputs overrides
+the public function; one that does not overrides the private function and
+inherits the Python checks.  Either way, the engine must pass the test
+suite.
+
 The domain lives here rather than in ``__init__.py`` so that the modules defining
 candidates can reach it without importing the package they belong to.  This
 module imports nothing from the package, which keeps the import graph acyclic.

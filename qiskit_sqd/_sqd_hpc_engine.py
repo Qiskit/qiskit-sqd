@@ -34,8 +34,6 @@ pure-Python default.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import numpy as np
 from coheriq import AccelerationEngine
 
@@ -50,10 +48,10 @@ from . import _accel  # type: ignore[attr-defined]
 _engine = AccelerationEngine(qiskit_sqd, "sqd-hpc")
 
 
-@_engine.override(name="recover_configurations")
-def recover_configurations(
+@_engine.override(name="_recover_configurations")
+def _recover_configurations(
     bitstring_matrix: np.ndarray,
-    probabilities: Sequence[float] | np.ndarray,
+    probabilities: np.ndarray,
     avg_occupancies: tuple[np.ndarray, np.ndarray],
     num_elec_a: int,
     num_elec_b: int,
@@ -61,11 +59,10 @@ def recover_configurations(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Refine bitstrings via the compiled qiskit-sqd-hpc implementation.
 
-    This mirrors the public
-    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` and
-    is dispatched to in its place when the ``sqd-hpc`` engine is active.  It
-    handles the same argument validation, then hands the work to the C++
-    extension.
+    This overrides the private ``_recover_configurations``, so the public
+    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` validates
+    the inputs before dispatching here.  The bitstring matrix is therefore a 2D
+    ``bool`` array with at least one row and an even, nonzero number of columns.
 
     The extension operates in the C++ bit convention of
     ``Qiskit::sqd::recover_configurations``: within each row the first
@@ -75,27 +72,7 @@ def recover_configurations(
     """
     rng = np.random.default_rng(rand_seed)
 
-    if num_elec_a < 0 or num_elec_b < 0:
-        raise ValueError("The numbers of electrons must be specified as non-negative integers.")
-
-    bitstring_matrix = np.asarray(bitstring_matrix)
-    if len(probabilities) != bitstring_matrix.shape[0]:
-        raise ValueError(
-            "The number of elements in the probabilities array must match the number of rows in the bitstring matrix."
-        )
-    if bitstring_matrix.size == 0:
-        # Match the empty-input return of the pure-Python implementation, which
-        # builds its outputs from an empty dict (both are 1D, size-0 arrays).
-        return np.array([]), np.array([])
-
     num_bits = bitstring_matrix.shape[1]
-    # The column permutation below is only total for an even width; an odd one
-    # would leave an entry of ``to_cpp`` uninitialized.
-    if num_bits % 2 != 0:
-        raise ValueError(
-            "The bitstring matrix must be a 2D array with a nonzero, even number of columns, "
-            f"not shape {bitstring_matrix.shape}."
-        )
     norb = num_bits // 2
 
     occ_alpha = np.ascontiguousarray(avg_occupancies[0], dtype=np.float64)
