@@ -33,6 +33,12 @@ jobs:
             python-version: "3.14"
           - os: windows-latest
             python-version: "3.14"
+            tox-envs: py,engine,purelib
+          # Covers the compiled extension on aarch64, where binary wheels ship.
+          # The notebooks would add nothing here: they never enable the engine.
+          - os: ubuntu-26.04-arm
+            python-version: "3.14"
+            tox-envs: py,engine,purelib,mpi
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,20 +121,14 @@ jobs:
       # failing environment's stderr does not survive that replay -- which
       # hides the compiler error when building fulqrum from its sdist fails.
       #
-      # Windows skips the notebooks: they need fulqrum and sbd-eigensolver,
-      # which publish no Windows wheels and build only against the BLAS, OpenMP
-      # and MPI installed above for Linux and macOS.  The engine and purelib
-      # environments do run there, since the binary wheel is built for Windows.
-      # The mpi environment runs the collective tests under `mpirun -n 2`. It is
-      # Linux- and macOS-only: Windows has no MPI installed above, and mpi4py
-      # publishes no wheel that would work without one.
+      # A cell's tox-envs, when set, replaces the default list.  Windows skips
+      # the notebooks: they need fulqrum and sbd-eigensolver, which publish no
+      # Windows wheels and build only against the BLAS, OpenMP and MPI installed
+      # above for Linux and macOS.  It also skips mpi, which runs the collective
+      # tests under `mpirun -n 2`: Windows has no MPI installed above, and
+      # mpi4py publishes no wheel that would work without one.
       - name: Test using tox environment
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            tox -e py,engine,purelib
-          else
-            tox -e py,engine,purelib,notebook,mpi
-          fi
+        run: tox -e ${{ matrix.tox-envs || 'py,engine,purelib,notebook,mpi' }}
