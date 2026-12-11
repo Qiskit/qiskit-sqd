@@ -89,6 +89,13 @@ def recover_configurations(
         return np.array([]), np.array([])
 
     num_bits = bitstring_matrix.shape[1]
+    # The column permutation below is only total for an even width; an odd one
+    # would leave an entry of ``to_cpp`` uninitialized.
+    if num_bits % 2 != 0:
+        raise ValueError(
+            "The bitstring matrix must be a 2D array with a nonzero, even number of columns, "
+            f"not shape {bitstring_matrix.shape}."
+        )
     norb = num_bits // 2
 
     occ_alpha = np.ascontiguousarray(avg_occupancies[0], dtype=np.float64)

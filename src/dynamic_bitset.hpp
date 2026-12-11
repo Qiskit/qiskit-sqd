@@ -16,7 +16,8 @@
 // A minimal runtime-sized bitset supporting exactly the operations that
 // Qiskit::sqd::recover_configurations requires of its BitstringType:
 // size(), count(), operator[], flip(idx), operator<<=, operator>>=,
-// operator==, copy construction, and std::hash (for unordered_map dedup).
+// operator==, default, copy, and move construction and assignment, and
+// std::hash (which the dedup map's default hasher falls back to).
 //
 // This lets us drive the header-only C++ configuration-recovery implementation
 // without vendoring boost::dynamic_bitset and its dependencies.
@@ -74,11 +75,13 @@ class DynamicBitset
 #if defined(__GNUC__) || defined(__clang__)
             total += static_cast<std::size_t>(__builtin_popcountll(block));
 #else
+            // Branch-free SWAR count.  MSVC's __popcnt64 would emit POPCNT
+            // unconditionally, which faults on CPUs that predate it.
             Block v = block;
-            while (v) {
-                v &= (v - 1);
-                ++total;
-            }
+            v = v - ((v >> 1) & 0x5555555555555555ULL);
+            v = (v & 0x3333333333333333ULL) + ((v >> 2) & 0x3333333333333333ULL);
+            v = (v + (v >> 4)) & 0x0f0f0f0f0f0f0f0fULL;
+            total += static_cast<std::size_t>((v * 0x0101010101010101ULL) >> 56);
 #endif
         }
         return total;

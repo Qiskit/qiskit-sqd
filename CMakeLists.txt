@@ -17,14 +17,14 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Find Python and nanobind (nanobind ships its CMake config via its wheel).
-find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(Python 3.11 REQUIRED COMPONENTS Interpreter Development.Module)
 
 execute_process(
   COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
   OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
 find_package(nanobind CONFIG REQUIRED)
 
-nanobind_add_module(_accel STABLE_ABI src/_accel.cpp)
+nanobind_add_module(_accel src/_accel.cpp)
 
 target_include_directories(_accel PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"

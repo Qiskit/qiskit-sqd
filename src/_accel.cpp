@@ -10,6 +10,7 @@
 // copyright notice, and modified files need to carry a notice indicating
 // that they have been altered from the originals.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <random>
@@ -82,13 +83,20 @@ recover_configurations(
 
     std::mt19937_64 rng(seed);
 
-    auto [out_bitstrings, out_probs] = Qiskit::sqd::recover_configurations(
-        bitstrings, probs, avg_occupancies, {num_elec_a, num_elec_b}, rng
-    );
+    // Every input has been copied out of Python-owned memory, so the core
+    // computation needs no Python state.
+    auto [out_bitstrings, out_probs] = [&] {
+        nb::gil_scoped_release release;
+        return Qiskit::sqd::recover_configurations(
+            bitstrings, probs, avg_occupancies, {num_elec_a, num_elec_b}, rng
+        );
+    }();
 
-    // Marshal the corrected bitstrings back into a numpy uint8 matrix.
+    // Marshal the corrected bitstrings back into a numpy uint8 matrix.  Each
+    // buffer is handed to its capsule before anything else can throw.
     const std::size_t out_rows = out_bitstrings.size();
     auto *out_mat = new std::uint8_t[out_rows * num_bits];
+    nb::capsule mat_owner(out_mat, [](void *p) noexcept { delete[] static_cast<std::uint8_t *>(p); });
     for (std::size_t i = 0; i < out_rows; ++i) {
         const auto &bs = out_bitstrings[i];
         std::uint8_t *row = out_mat + i * num_bits;
@@ -96,13 +104,10 @@ recover_configurations(
             row[j] = bs[j] ? 1 : 0;
         }
     }
-    nb::capsule mat_owner(out_mat, [](void *p) noexcept { delete[] static_cast<std::uint8_t *>(p); });
 
     auto *out_p = new double[out_rows];
-    for (std::size_t i = 0; i < out_rows; ++i) {
-        out_p[i] = out_probs[i];
-    }
     nb::capsule probs_owner(out_p, [](void *p) noexcept { delete[] static_cast<double *>(p); });
+    std::copy(out_probs.begin(), out_probs.end(), out_p);
 
     return {
         nb::ndarray<nb::numpy, std::uint8_t, nb::ndim<2>>(
