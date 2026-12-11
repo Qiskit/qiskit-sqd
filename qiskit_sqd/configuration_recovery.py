@@ -62,7 +62,7 @@ def recover_configurations(
     Raises:
         TypeError: The numbers of electrons must be integers.
         ValueError: The numbers of electrons must be non-negative.
-        ValueError: ``bitstring_matrix`` must be 2D, with a positive, even number of columns.
+        ValueError: ``bitstring_matrix`` must be 2D, with a nonzero, even number of columns.
         ValueError: The numbers of electrons must not exceed the number of spatial orbitals.
         ValueError: The number of elements in ``probabilities`` must equal the number of rows in ``bitstring_matrix``.
         ValueError: ``probabilities`` must be finite, non-negative, and not all zero.
@@ -94,7 +94,7 @@ def recover_configurations(
         or bitstring_matrix.shape[1] % 2 != 0
     ):
         raise ValueError(
-            "The bitstring matrix must be a 2D array with a positive, even number of columns, "
+            "The bitstring matrix must be a 2D array with a nonzero, even number of columns, "
             f"not shape {bitstring_matrix.shape}."
         )
     norb = bitstring_matrix.shape[1] // 2
