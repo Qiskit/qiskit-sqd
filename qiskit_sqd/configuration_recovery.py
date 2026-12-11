@@ -62,14 +62,15 @@ def recover_configurations(
     Raises:
         TypeError: The numbers of electrons must be integers.
         ValueError: The numbers of electrons must be non-negative.
-        ValueError: ``bitstring_matrix`` must be 2D, with an even number of columns.
+        ValueError: ``bitstring_matrix`` must be 2D, with a positive, even number of columns.
         ValueError: The numbers of electrons must not exceed the number of spatial orbitals.
         ValueError: The number of elements in ``probabilities`` must equal the number of rows in ``bitstring_matrix``.
         ValueError: ``probabilities`` must be finite, non-negative, and not all zero.
         ValueError: ``avg_occupancies`` must hold two finite arrays, each with one entry per spatial orbital.
-        ValueError: A bitstring cannot reach its target Hamming weight because too few of
-            the bits it would need to flip have nonzero flip probability. This happens only
-            when ``avg_occupancies`` is inconsistent with the numbers of electrons.
+        ValueError: ``avg_occupancies`` cannot correct every bitstring: for some spin, fewer
+            orbitals than electrons have positive occupancy, or more orbitals than
+            electrons have occupancy at least 1. Occupancies in [0, 1] that sum to the
+            number of electrons never raise this.
 
     References:
         [1]: J. Robledo-Moreno, et al., `Chemistry Beyond Exact Solutions on a Quantum-Centric Supercomputer <https://arxiv.org/abs/2405.05068>`_,
@@ -87,9 +88,13 @@ def recover_configurations(
         raise ValueError("The numbers of electrons must be specified as non-negative integers.")
 
     bitstring_matrix = np.asarray(bitstring_matrix, dtype=bool)
-    if bitstring_matrix.ndim != 2 or bitstring_matrix.shape[1] % 2 != 0:
+    if (
+        bitstring_matrix.ndim != 2
+        or bitstring_matrix.shape[1] == 0
+        or bitstring_matrix.shape[1] % 2 != 0
+    ):
         raise ValueError(
-            "The bitstring matrix must be a 2D array with an even number of columns, "
+            "The bitstring matrix must be a 2D array with a positive, even number of columns, "
             f"not shape {bitstring_matrix.shape}."
         )
     norb = bitstring_matrix.shape[1] // 2
@@ -112,7 +117,7 @@ def recover_configurations(
     if len(avg_occupancies) != 2:
         raise ValueError("avg_occupancies must hold exactly two arrays (spin-up, spin-down).")
     occ_a, occ_b = (np.asarray(occ, dtype=float) for occ in avg_occupancies)
-    for occ in (occ_a, occ_b):
+    for spin, occ, num_elec in (("spin-up", occ_a, num_elec_a), ("spin-down", occ_b, num_elec_b)):
         if occ.shape != (norb,):
             raise ValueError(
                 f"Each array of avg_occupancies must have shape ({norb},), matching half "
@@ -120,32 +125,22 @@ def recover_configurations(
             )
         if not np.all(np.isfinite(occ)):
             raise ValueError("The occupancies must be finite.")
+        # A bit's weight for adding an electron is zero exactly when its occupancy is at
+        # most 0, and for removing one exactly when it is at least 1. These bounds let
+        # every bitstring reach num_elec, whatever its weight.
+        if np.count_nonzero(occ > 0) < num_elec or np.count_nonzero(occ >= 1) > num_elec:
+            raise ValueError(
+                f"The {spin} occupancies cannot correct every bitstring to {num_elec} "
+                f"electrons: at least {num_elec} must be positive, and at most {num_elec} "
+                "may be 1 or more."
+            )
 
-    # Orbital 0 is the rightmost column of each half; the right half is spin-up.
-    _check_corrections_possible(bitstring_matrix[:, norb:], occ_a[::-1], num_elec_a)
-    _check_corrections_possible(bitstring_matrix[:, :norb], occ_b[::-1], num_elec_b)
+    if bitstring_matrix.shape[0] == 0:
+        return np.empty((0, 2 * norb), dtype=bool), np.empty(0)
 
     return _recover_configurations(
         bitstring_matrix, probabilities, (occ_a, occ_b), num_elec_a, num_elec_b, rand_seed
     )
-
-
-def _check_corrections_possible(half: np.ndarray, occs: np.ndarray, num_elec: int) -> None:
-    """Raise if some row of ``half`` cannot be corrected to Hamming weight ``num_elec``.
-
-    Correction draws without replacement among the bits that need flipping, weighted by
-    their flip probabilities. Adding an electron is a bit whose weight is zero exactly when
-    its occupancy is at most 0, and removing one exactly when its occupancy is at least 1.
-    """
-    n_diff = num_elec - half.sum(axis=1)
-    can_add = np.sum(~half & (occs > 0), axis=1)
-    can_remove = np.sum(half & (occs < 1), axis=1)
-    if np.any(n_diff > can_add) or np.any(-n_diff > can_remove):
-        raise ValueError(
-            "A bitstring cannot be corrected to the target Hamming weight: too few of the "
-            "bits it needs to flip have nonzero flip probability. Check that the "
-            "occupancies are consistent with the numbers of electrons."
-        )
 
 
 def _recover_configurations(
@@ -281,7 +276,7 @@ def _bipartite_bitstring_correcting(
     # Get difference between # of 1s and expected # of 1s in LEFT bits
     n_left = np.sum(bit_array[:partition_size])
     n_diff = n_left - hamming_left
-    # The caller has checked that some bit needing a flip has nonzero weight, so the
+    # The caller has checked that enough bits needing a flip have nonzero weight, so the
     # sum is positive. A half that needs no flip may have all weights zero (#274).
     if n_diff != 0:
         probs_left /= np.sum(probs_left)
@@ -318,7 +313,7 @@ def _bipartite_bitstring_correcting(
     # Get difference between # of 1s and expected # of 1s in RIGHT bits
     n_right = np.sum(bit_array[partition_size:])
     n_diff = n_right - hamming_right
-    # The caller has checked that some bit needing a flip has nonzero weight, so the
+    # The caller has checked that enough bits needing a flip have nonzero weight, so the
     # sum is positive. A half that needs no flip may have all weights zero (#274).
     if n_diff != 0:
         probs_right /= np.sum(probs_right)

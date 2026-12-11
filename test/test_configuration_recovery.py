@@ -29,7 +29,7 @@ class TestConfigurationRecovery(unittest.TestCase):
             ham_r = 0
             empty_mat = np.empty((0, num_orbs))
             empty_probs = np.empty((0,))
-            occs = (np.zeros(num_orbs // 2), np.zeros(num_orbs // 2))
+            occs = (np.full(num_orbs // 2, 0.5), np.full(num_orbs // 2, 0.5))
             mat_rec, probs_rec = recover_configurations(
                 empty_mat, empty_probs, occs, num_elec_a=ham_r, num_elec_b=ham_l
             )
@@ -377,6 +377,15 @@ def _valid_inputs():
     [
         pytest.param({"bs_mat": np.array([True, False, True, False])}, id="1d-matrix"),
         pytest.param({"bs_mat": np.zeros((2, 5), dtype=bool)}, id="odd-width"),
+        pytest.param(
+            {
+                "bs_mat": np.zeros((2, 0), dtype=bool),
+                "occs": (np.empty(0), np.empty(0)),
+                "num_a": 0,
+                "num_b": 0,
+            },
+            id="zero-width",
+        ),
         pytest.param({"num_a": -1}, id="negative-alpha"),
         pytest.param({"num_b": -1}, id="negative-beta"),
         pytest.param({"num_a": 3}, id="too-many-alpha"),
@@ -441,6 +450,34 @@ def test_impossible_correction_raises(row, occ_a, num_a):
     occs = (np.array(occ_a), np.zeros(norb))
     with pytest.raises(ValueError):
         recover_configurations(bs_mat, np.array([1.0]), occs, num_a, 0, rand_seed=1)
+
+
+@pytest.mark.parametrize(
+    "occ_a, num_a",
+    [
+        pytest.param([0.0, 0.0, 0.5], 2, id="too-few-positive"),
+        pytest.param([1.0, 1.0, 0.0], 1, id="too-many-full"),
+    ],
+)
+def test_inconsistent_occupancies_raise_without_a_row_needing_them(occ_a, num_a):
+    # The check depends on the occupancies alone, not on which rows were sampled.
+    norb = 3
+    bs_mat = np.zeros((1, 2 * norb), dtype=bool)
+    bs_mat[0, 2 * norb - num_a :] = True
+    occs = (np.array(occ_a), np.zeros(norb))
+    with pytest.raises(ValueError):
+        recover_configurations(bs_mat, np.array([1.0]), occs, num_a, 0, rand_seed=1)
+
+
+def test_empty_input_returns_empty_bool_matrix():
+    norb = 3
+    occs = (np.full(norb, 0.5), np.full(norb, 0.5))
+    mat_rec, probs_rec = recover_configurations(
+        np.empty((0, 2 * norb), dtype=bool), np.empty(0), occs, 1, 2, rand_seed=1
+    )
+    assert mat_rec.shape == (0, 2 * norb)
+    assert mat_rec.dtype == bool
+    assert probs_rec.shape == (0,)
 
 
 def test_no_correction_needed_with_all_weights_zero():
