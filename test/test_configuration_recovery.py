@@ -452,6 +452,16 @@ def test_impossible_correction_raises(row, occ_a, num_a):
         recover_configurations(bs_mat, np.array([1.0]), occs, num_a, 0, rand_seed=1)
 
 
+@pytest.mark.parametrize("norb", [1, 2, 3])
+def test_1d_occupancies_raise(norb):
+    # At norb=1 the 1D array has two entries, like a valid (alpha, beta) pair, so it
+    # gets past the pair check and is rejected by the per-array shape check instead.
+    bs_mat = np.ones((1, 2 * norb), dtype=bool)
+    occs = np.full(2 * norb, 0.5)
+    with pytest.raises(ValueError):
+        recover_configurations(bs_mat, np.array([1.0]), occs, norb, norb, rand_seed=1)
+
+
 @pytest.mark.parametrize(
     "occ_a, num_a",
     [
