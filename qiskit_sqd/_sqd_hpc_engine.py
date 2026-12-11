@@ -39,15 +39,15 @@ from collections.abc import Sequence
 import numpy as np
 from coheriq import AccelerationEngine
 
-# Importing the package guarantees the domain is registered and materialized
-# before we construct the engine below (the engine looks the domain up by name).
-import qiskit_sqd  # noqa: F401  pylint: disable=unused-import
+# Importing the package registers and materializes the domain, which the engine
+# constructor below looks up.
+import qiskit_sqd
 
 # Reason for type: ignore: _accel is a compiled extension module, so it is
 # absent from a source checkout and mypy cannot see it.
 from . import _accel  # type: ignore[attr-defined]
 
-_engine = AccelerationEngine("qiskit_sqd", "sqd-hpc")
+_engine = AccelerationEngine(qiskit_sqd, "sqd-hpc")
 
 
 @_engine.override(name="recover_configurations")
