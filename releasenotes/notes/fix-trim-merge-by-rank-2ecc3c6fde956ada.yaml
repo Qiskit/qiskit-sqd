@@ -1,0 +1,11 @@
+---
+fixes:
+  - |
+    Fixed an issue where :class:`~qiskit_sqd.trim.TrimPolicy` merged the survivors
+    of its screening batches batch by batch. When the merged subspace exceeded the
+    ``max_dim`` argument of
+    :func:`~qiskit_sqd.fermion.diagonalize_fermionic_hamiltonian`, the truncation kept
+    every survivor of the earliest batches and dropped the later batches entirely,
+    including their highest-weight CI strings. The survivors are now interleaved across
+    batches, so the truncation drops the lowest-weight survivors of every batch. Runs in
+    which ``max_dim`` binds on the merged subspace may give different energies.

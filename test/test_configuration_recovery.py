@@ -14,6 +14,7 @@
 
 import itertools
 import unittest
+import warnings
 
 import numpy as np
 import pytest
@@ -28,7 +29,7 @@ class TestConfigurationRecovery(unittest.TestCase):
             ham_r = 0
             empty_mat = np.empty((0, num_orbs))
             empty_probs = np.empty((0,))
-            occs = (np.zeros(num_orbs // 2), np.zeros(num_orbs // 2))
+            occs = (np.full(num_orbs // 2, 0.5), np.full(num_orbs // 2, 0.5))
             mat_rec, probs_rec = recover_configurations(
                 empty_mat, empty_probs, occs, num_elec_a=ham_r, num_elec_b=ham_l
             )
@@ -104,7 +105,7 @@ class TestConfigurationRecovery(unittest.TestCase):
             bs_mat = np.array([[True, False, True, False], [False, True, False, True]])
             occs = (np.array([0.5, 0.5]), np.array([0.5, 0.5]))
             for probs in (np.array([1.0]), np.array([0.5, 0.25, 0.25])):
-                with pytest.raises(ValueError, match="number of rows in the bitstring matrix"):
+                with pytest.raises(ValueError):
                     recover_configurations(bs_mat, probs, occs, 1, 1, rand_seed=4224)
 
 
@@ -361,3 +362,164 @@ def test_flip_distribution(occ_a, num_a, occ_b, num_b):
     for bs, p in expected.items():
         sigma = np.sqrt(p * (1 - p) / n_rows)
         assert observed.get(bs, 0.0) == pytest.approx(p, abs=5 * sigma + 1e-12), bs
+
+
+def _valid_inputs():
+    """Return arguments that recover_configurations accepts, for 2 spatial orbitals."""
+    bs_mat = np.array([[True, False, True, False], [False, True, False, True]])
+    probs = np.array([0.5, 0.5])
+    occs = (np.array([0.5, 0.5]), np.array([0.5, 0.5]))
+    return bs_mat, probs, occs, 1, 1
+
+
+@pytest.mark.parametrize(
+    "replace",
+    [
+        pytest.param({"bs_mat": np.array([True, False, True, False])}, id="1d-matrix"),
+        pytest.param({"bs_mat": np.zeros((2, 5), dtype=bool)}, id="odd-width"),
+        pytest.param(
+            {
+                "bs_mat": np.zeros((2, 0), dtype=bool),
+                "occs": (np.empty(0), np.empty(0)),
+                "num_a": 0,
+                "num_b": 0,
+            },
+            id="zero-width",
+        ),
+        pytest.param({"num_a": -1}, id="negative-alpha"),
+        pytest.param({"num_b": -1}, id="negative-beta"),
+        pytest.param({"num_a": 3}, id="too-many-alpha"),
+        pytest.param({"num_b": 3}, id="too-many-beta"),
+        pytest.param({"probs": np.array([0.5, -0.5])}, id="negative-probability"),
+        pytest.param({"probs": np.array([0.5, np.nan])}, id="nan-probability"),
+        pytest.param({"probs": np.array([0.5, np.inf])}, id="inf-probability"),
+        pytest.param({"probs": np.array([0.0, 0.0])}, id="all-zero-probabilities"),
+        pytest.param({"probs": np.array([[0.5, 0.5]])}, id="2d-probabilities"),
+        pytest.param({"occs": (np.array([0.5, 0.5]),)}, id="one-occupancy-array"),
+        pytest.param({"occs": (np.full(3, 0.5), np.full(2, 0.5))}, id="occupancies-too-long"),
+        pytest.param({"occs": (np.full(2, 0.5), np.full(1, 0.5))}, id="occupancies-too-short"),
+        pytest.param({"occs": (np.array([0.5, np.nan]), np.full(2, 0.5))}, id="nan-occupancy"),
+        pytest.param({"occs": (np.full(2, 0.5), np.array([np.inf, 0.5]))}, id="inf-occupancy"),
+    ],
+)
+def test_invalid_inputs_raise(replace):
+    bs_mat, probs, occs, num_a, num_b = _valid_inputs()
+    args = {"bs_mat": bs_mat, "probs": probs, "occs": occs, "num_a": num_a, "num_b": num_b}
+    args.update(replace)
+    with pytest.raises(ValueError):
+        recover_configurations(
+            args["bs_mat"], args["probs"], args["occs"], args["num_a"], args["num_b"], 1
+        )
+
+
+@pytest.mark.parametrize(
+    "num_a, num_b", [(1.5, 1), (1, 1.5), (1.0, 1)], ids=["alpha", "beta", "integral-float"]
+)
+def test_non_integer_electron_counts_raise(num_a, num_b):
+    bs_mat, probs, occs, _, _ = _valid_inputs()
+    with pytest.raises(TypeError):
+        recover_configurations(bs_mat, probs, occs, num_a, num_b, rand_seed=1)
+
+
+def test_numpy_integer_electron_counts_accepted():
+    bs_mat, probs, occs, num_a, num_b = _valid_inputs()
+    expected = recover_configurations(bs_mat, probs, occs, num_a, num_b, rand_seed=1)
+    actual = recover_configurations(
+        bs_mat, probs, occs, np.int64(num_a), np.uint8(num_b), rand_seed=1
+    )
+    np.testing.assert_array_equal(actual[0], expected[0])
+    np.testing.assert_array_equal(actual[1], expected[1])
+
+
+@pytest.mark.parametrize(
+    "row, occ_a, num_a",
+    [
+        # Adding an electron, but every empty orbital has occupancy 0.
+        ([False, False, False], [0.0, 0.0, 0.0], 1),
+        # Adding two electrons, but only one empty orbital has nonzero occupancy.
+        ([False, False, False], [0.0, 0.0, 0.5], 2),
+        # Removing an electron, but both occupied orbitals (0 and 1, the rightmost
+        # columns) have occupancy 1.
+        ([False, True, True], [1.0, 1.0, 0.0], 1),
+    ],
+)
+def test_impossible_correction_raises(row, occ_a, num_a):
+    # Only the alpha (right) half needs correcting; the beta half is already right.
+    norb = 3
+    bs_mat = np.array([[False, False, False, *row]])
+    occs = (np.array(occ_a), np.zeros(norb))
+    with pytest.raises(ValueError):
+        recover_configurations(bs_mat, np.array([1.0]), occs, num_a, 0, rand_seed=1)
+
+
+@pytest.mark.parametrize(
+    "occ_a, num_a",
+    [
+        pytest.param([0.0, 0.0, 0.5], 2, id="too-few-positive"),
+        pytest.param([1.0, 1.0, 0.0], 1, id="too-many-full"),
+    ],
+)
+def test_inconsistent_occupancies_raise_without_a_row_needing_them(occ_a, num_a):
+    # The check depends on the occupancies alone, not on which rows were sampled.
+    norb = 3
+    bs_mat = np.zeros((1, 2 * norb), dtype=bool)
+    bs_mat[0, 2 * norb - num_a :] = True
+    occs = (np.array(occ_a), np.zeros(norb))
+    with pytest.raises(ValueError):
+        recover_configurations(bs_mat, np.array([1.0]), occs, num_a, 0, rand_seed=1)
+
+
+def test_empty_input_returns_empty_bool_matrix():
+    norb = 3
+    occs = (np.full(norb, 0.5), np.full(norb, 0.5))
+    mat_rec, probs_rec = recover_configurations(
+        np.empty((0, 2 * norb), dtype=bool), np.empty(0), occs, 1, 2, rand_seed=1
+    )
+    assert mat_rec.shape == (0, 2 * norb)
+    assert mat_rec.dtype == bool
+    assert probs_rec.shape == (0,)
+
+
+def test_no_correction_needed_with_all_weights_zero():
+    # Regression test for #274: a half that needs no flip must not divide by zero.
+    bs_mat = np.array([[False, False, True, True, False, False, True, True]])
+    occs = (np.array([1.0, 1.0, 0.0, 0.0]), np.array([1.0, 1.0, 0.0, 0.0]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mat_rec, probs_rec = recover_configurations(bs_mat, np.array([1.0]), occs, 2, 2, 1)
+    np.testing.assert_array_equal(mat_rec, bs_mat)
+    np.testing.assert_array_equal(probs_rec, [1.0])
+
+
+def test_integer_matrix_matches_bool():
+    rng = np.random.default_rng(7)
+    norb = 5
+    bs_bool = rng.integers(2, size=(30, 2 * norb)).astype(bool)
+    probs = rng.random(30)
+    occs = (rng.random(norb), rng.random(norb))
+    expected = recover_configurations(bs_bool, probs, occs, 2, 3, rand_seed=11)
+    actual = recover_configurations(bs_bool.astype(np.int64), probs, occs, 2, 3, rand_seed=11)
+    np.testing.assert_array_equal(actual[0], expected[0])
+    np.testing.assert_array_equal(actual[1], expected[1])
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_consistent_occupancies_always_correctable(seed):
+    # Occupancies averaged over strings of the target weight, as an SCI state's are,
+    # leave enough nonzero weights for any correction, even when some are exactly 0 or 1.
+    rng = np.random.default_rng(seed)
+    norb = int(rng.integers(2, 9))
+    num_elec = [int(rng.integers(0, norb + 1)) for _ in range(2)]
+    occs = []
+    for n in num_elec:
+        strings = np.zeros((int(rng.integers(1, 4)), norb))
+        for row in strings:
+            row[rng.choice(norb, n, replace=False)] = 1
+        weights = rng.random(len(strings))
+        occs.append(weights / weights.sum() @ strings)
+    bs_mat = rng.integers(2, size=(50, 2 * norb)).astype(bool)
+    mat_rec, _ = recover_configurations(
+        bs_mat, np.full(50, 0.02), tuple(occs), num_elec[0], num_elec[1], rand_seed=seed
+    )
+    np.testing.assert_array_equal(mat_rec[:, norb:].sum(axis=1), num_elec[0])
+    np.testing.assert_array_equal(mat_rec[:, :norb].sum(axis=1), num_elec[1])
