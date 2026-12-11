@@ -33,12 +33,12 @@ jobs:
             python-version: "3.14"
           - os: windows-latest
             python-version: "3.14"
-            tox-envs: py,engine,purelib
+            tox-envs: py,engine,purelib,cpp
           # Covers the compiled extension on aarch64, where binary wheels ship.
           # The notebooks would add nothing here: they never enable the engine.
           - os: ubuntu-26.04-arm
             python-version: "3.14"
-            tox-envs: py,engine,purelib,mpi
+            tox-envs: py,engine,purelib,mpi,cpp
     steps:
       - uses: actions/checkout@v7
         with:
@@ -131,4 +131,4 @@ jobs:
         shell: bash
         env:
           PYTHONUNBUFFERED: "1"
-        run: tox -e ${{ matrix.tox-envs || 'py,engine,purelib,notebook,mpi' }}
+        run: tox -e ${{ matrix.tox-envs || 'py,engine,purelib,notebook,mpi,cpp' }}
