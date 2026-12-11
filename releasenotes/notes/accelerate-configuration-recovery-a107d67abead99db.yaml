@@ -11,7 +11,7 @@ features:
     ``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` or by setting the
     ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable, after which every
     call to ``recover_configurations`` transparently uses the compiled
-    implementation.  Without activation, the pure-Python default is used, so the
+    implementation.  Without activation, the pure-Python default is used. The
     public API is unchanged.
 upgrade:
   - |
