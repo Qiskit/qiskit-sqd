@@ -32,5 +32,4 @@ upgrade:
     the pure-Python implementation.  To see which engines an installation
     provides::
 
-      python -c "from importlib.metadata import distribution; \
-                 print(distribution('qiskit-sqd').read_text('sqd_engine_build_info.json'))"
+      python -c "import coheriq, qiskit_sqd; print(coheriq.available_engines(qiskit_sqd))"
