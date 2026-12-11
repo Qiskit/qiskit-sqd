@@ -117,7 +117,7 @@ def recover_configurations(
     if len(avg_occupancies) != 2:
         raise ValueError("avg_occupancies must hold exactly two arrays (spin-up, spin-down).")
     occ_a, occ_b = (np.asarray(occ, dtype=float) for occ in avg_occupancies)
-    for spin, occ, num_elec in (("spin-up", occ_a, num_elec_a), ("spin-down", occ_b, num_elec_b)):
+    for spin, occ, num_elec in (("alpha", occ_a, num_elec_a), ("beta", occ_b, num_elec_b)):
         if occ.shape != (norb,):
             raise ValueError(
                 f"Each array of avg_occupancies must have shape ({norb},), matching half "
