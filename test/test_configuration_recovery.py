@@ -454,9 +454,8 @@ def test_impossible_correction_raises(row, occ_a, num_a):
 
 @pytest.mark.parametrize("norb", [1, 2, 3])
 def test_1d_occupancies_raise(norb):
-    # The removed 1D form, in bitstring order, would otherwise be silently reversed by
-    # np.flip, swapping the spin halves.  At norb=1 its length is 2, so the length
-    # check alone does not catch it.
+    # At norb=1 the 1D array has two entries, like a valid (alpha, beta) pair, so it
+    # gets past the pair check and is rejected by the per-array shape check instead.
     bs_mat = np.ones((1, 2 * norb), dtype=bool)
     occs = np.full(2 * norb, 0.5)
     with pytest.raises(ValueError):
