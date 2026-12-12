@@ -1,0 +1,108 @@
+# This code is a Qiskit project.
+#
+# (C) Copyright IBM 2026.
+#
+# This code is licensed under the Apache License, Version 2.0. You may
+# obtain a copy of this license in the LICENSE.txt file in the root directory
+# of this source tree or at http://www.apache.org/licenses/LICENSE-2.0.
+#
+# Any modifications or derivative works of this code must retain this
+# copyright notice, and modified files need to carry a notice indicating
+# that they have been altered from the originals.
+
+"""The ``sqd-hpc`` acceleration engine: a compiled C++/nanobind backend.
+
+Entry-point target for ``coheriq.engines.qiskit_sqd:sqd-hpc``.  On import
+it registers a compiled implementation of ``recover_configurations`` (backed by
+the C++ implementation in qiskit-sqd-hpc) with coheriq, then materializes
+the engine.  The heavy lifting lives in the compiled :mod:`qiskit_sqd._accel`
+extension; this module only wires it into coheriq.
+
+Kept out of the package ``__init__`` so that importing ``qiskit_sqd`` neither
+registers nor loads the engine -- only loading this entry-point module does, and
+only when coheriq loads it via ``coheriq.enable_engine("qiskit_sqd",
+"sqd-hpc")`` (or the ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable).
+
+This engine is only advertised by distributions that ship the compiled
+:mod:`qiskit_sqd._accel` extension.  The universal (``py3-none-any``) wheel
+does not, so it declares no entry point for ``sqd-hpc`` and
+``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` raises
+:class:`~coheriq.CoheriqEngineNotFoundError` there -- the engine genuinely is not
+available in that installation.  ``recover_configurations`` keeps working via the
+pure-Python default.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from coheriq import AccelerationEngine
+
+# Importing the package registers and materializes the domain, which the engine
+# constructor below looks up.
+import qiskit_sqd
+
+# Reason for type: ignore: _accel is a compiled extension module, so it is
+# absent from a source checkout and mypy cannot see it.
+from . import _accel  # type: ignore[attr-defined]
+
+_engine = AccelerationEngine(qiskit_sqd, "sqd-hpc")
+
+
+@_engine.override(name="_recover_configurations")
+def _recover_configurations(
+    bitstring_matrix: np.ndarray,
+    probabilities: np.ndarray,
+    avg_occupancies: tuple[np.ndarray, np.ndarray],
+    num_elec_a: int,
+    num_elec_b: int,
+    rand_seed: np.random.Generator | int | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Refine bitstrings via the compiled qiskit-sqd-hpc implementation.
+
+    This overrides the private ``_recover_configurations``, so the public
+    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` validates
+    the inputs before dispatching here.  The bitstring matrix is therefore a 2D
+    ``bool`` array with at least one row and an even, nonzero number of columns.
+
+    The extension operates in the C++ bit convention of
+    ``Qiskit::sqd::recover_configurations``: within each row the first
+    ``norb`` columns are the alpha (spin-up) orbitals ``0..norb-1`` and the next
+    ``norb`` columns are the beta (spin-down) orbitals ``0..norb-1``.  The public
+    numpy layout differs, so we permute columns on the way in and back out.
+    """
+    rng = np.random.default_rng(rand_seed)
+
+    num_bits = bitstring_matrix.shape[1]
+    norb = num_bits // 2
+
+    occ_alpha = np.ascontiguousarray(avg_occupancies[0], dtype=np.float64)
+    occ_beta = np.ascontiguousarray(avg_occupancies[1], dtype=np.float64)
+
+    # Column permutation from the public numpy layout to the C++ convention.
+    # Numpy left half (cols 0..norb-1) is beta with orbital index reversed;
+    # numpy right half (cols norb..2*norb-1) is alpha with orbital index
+    # reversed (see the pure-Python reference for the occupancy flattening).
+    #   C++ alpha orbital j (C++ col j)        <- numpy col (2*norb - 1 - j)
+    #   C++ beta  orbital j (C++ col norb + j) <- numpy col (norb - 1 - j)
+    to_cpp = np.empty(num_bits, dtype=np.intp)
+    j = np.arange(norb)
+    to_cpp[j] = 2 * norb - 1 - j
+    to_cpp[norb + j] = norb - 1 - j
+
+    mat_cpp = np.ascontiguousarray(bitstring_matrix[:, to_cpp], dtype=np.uint8)
+    probs = np.ascontiguousarray(probabilities, dtype=np.float64)
+    seed = int(rng.integers(np.iinfo(np.uint64).max, dtype=np.uint64))
+
+    out_cpp, out_probs = _accel.recover_configurations(
+        mat_cpp, probs, occ_alpha, occ_beta, int(num_elec_a), int(num_elec_b), seed
+    )
+
+    # Invert the permutation to restore the public numpy layout.
+    from_cpp = np.empty(num_bits, dtype=np.intp)
+    from_cpp[to_cpp] = np.arange(num_bits)
+    bs_mat_out = out_cpp[:, from_cpp].astype(bool)
+
+    return bs_mat_out, out_probs
+
+
+_engine.materialize()

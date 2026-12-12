@@ -21,7 +21,10 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from ._coheriq_domain import _acceleration_candidate
 
+
+@_acceleration_candidate
 def recover_configurations(
     bitstring_matrix: np.ndarray,
     probabilities: Sequence[float] | np.ndarray,
@@ -54,7 +57,8 @@ def recover_configurations(
             Each array must be finite and hold one entry per spatial orbital.
         num_elec_a: The number of spin-up electrons in the system.
         num_elec_b: The number of spin-down electrons in the system.
-        rand_seed: A seed for controlling randomness
+        rand_seed: A seed for controlling randomness. An acceleration engine may draw from a
+            different random stream, so a given seed can produce different output under it.
 
     Returns:
         A refined bitstring matrix and an updated probability array.
@@ -143,6 +147,9 @@ def recover_configurations(
     )
 
 
+# A protected candidate (see _coheriq_domain): engines may override this
+# instead of recover_configurations, to inherit the checks above.
+@_acceleration_candidate
 def _recover_configurations(
     bitstring_matrix: np.ndarray,
     probabilities: np.ndarray,

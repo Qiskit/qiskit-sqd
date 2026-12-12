@@ -1,6 +1,13 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = [
+  "scikit-build-core>=1.0",
+  "nanobind>=2.0",
+]
+# A thin in-tree wrapper around scikit-build-core (tools/_sqd_build.py).  It adds
+# the coheriq engine entry points declared in [tool.qiskit-sqd] below, but
+# only to distributions that actually ship the compiled extension an engine needs.
+build-backend = "_sqd_build"
+backend-path = ["tools"]
 
 [project]
 name = "qiskit-sqd"
@@ -35,6 +42,7 @@ dependencies = [
     "jaxlib>=0.4.30",
     "jax>=0.4.30",
     "scipy>=1.14.1",
+    "coheriq>=0.1.1, <0.10",
 ]
 
 [project.optional-dependencies]
@@ -109,14 +117,106 @@ docs = [
 branch = true
 parallel = true
 
+# The coverage environment measures the *installed* package, so map the
+# site-packages location it records back onto the source tree.  Without this the
+# report lists absolute site-packages paths -- which on a split lib/lib64 layout
+# are not even the directory `importlib` reports -- and Coveralls cannot match
+# them to files in the repository.
+[tool.coverage.paths]
+qiskit_sqd = [
+  "qiskit_sqd/",
+  "*/site-packages/qiskit_sqd/",
+]
+
 [tool.coverage.report]
 fail_under = 75
 show_missing = true
 
-[tool.hatch.build.targets.wheel]
-only-include = [
-    "qiskit_sqd",
+# The coheriq acceleration engines this package can provide.  The build backend
+# (tools/_sqd_build.py) turns each one into a ``coheriq.engines.<domain>`` entry
+# point, but only in distributions that ship the compiled extension named by
+# ``requires-extension``.  The universal py3-none-any wheel therefore advertises
+# no engine, and enable_engine reports it as not found rather than failing on a
+# missing extension at import time.
+#
+# ``domain`` is the name passed to ``AccelerationDomain(...)``, in
+# qiskit_sqd/_coheriq_domain.py.  It is declared here rather than derived
+# from the source: the domain object is constructed at runtime under a private
+# name, and in general an engine may target a domain owned by a different
+# distribution.
+#
+# This table is named after this distribution rather than after coheriq, because
+# the schema below is ours: coheriq neither defines nor reads it, and only
+# tools/_sqd_build.py does.  Naming it [tool.coheriq] would suggest otherwise and
+# would squat a name coheriq should keep for a schema of its own, should this ever
+# be generalized upstream.
+[tool.qiskit-sqd]
+domain = "qiskit_sqd"
+
+[tool.qiskit-sqd.engines.sqd-hpc]
+target = "qiskit_sqd._sqd_hpc_engine"
+requires-extension = "_accel"
+description = "Compiled C++ acceleration for recover_configurations"
+
+[tool.scikit-build]
+# The compiled extension (qiskit_sqd._accel) backs the opt-in sqd-hpc engine,
+# which runs the C++ implementation from qiskit-sqd-hpc.  The package never
+# needs it: the pure-Python default runs unless the engine is enabled.  So a
+# purelib wheel (built with -C wheel.cmake=false) and source installs without a
+# compiler both work; see the override below.  The sqd-hpc engine entry point
+# follows the extension: see [tool.qiskit-sqd] above.
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["qiskit_sqd"]
+
+# Ship only the parts of the qiskit-sqd-hpc submodule the extension builds
+# against, so source installs need no submodule fetch.  Exclude the rest:
+# scikit-build-core otherwise packs every file that is not gitignored,
+# including the submodule's vendored test and benchmark dependencies.
+sdist.exclude = ["deps/qiskit-sqd-hpc/**"]
+sdist.include = [
+    "deps/qiskit-sqd-hpc/include/**",
+    "deps/qiskit-sqd-hpc/LICENSE.txt",
+    "deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md",
 ]
+
+# If the CMake build fails, as it does without a C++ compiler, retry it as a
+# purelib build, which omits the extension and the sqd-hpc entry point with it.
+# This also catches a genuine compile error, so CI must not rely on the build
+# failing: the cibuildwheel smoke test and the engine tox environment both
+# enable sqd-hpc and fail without it.
+[[tool.scikit-build.overrides]]
+if.failed = true
+wheel.cmake = false
+
+[tool.cibuildwheel]
+# Build binary wheels for the supported CPython versions.  PyPy is not targeted,
+# and 32-bit targets are skipped.
+#
+# jaxlib publishes no musllinux wheels, and none for macOS x86_64 on Python 3.14,
+# so this package cannot be installed on those targets and no wheel is built.
+build = "cp311-* cp312-* cp313-* cp314-*"
+skip = "*-win32 pp* *_i686 *-musllinux* cp314-macosx_x86_64"
+build-frontend = "build"
+# One abi3 wheel per platform serves CPython 3.12 and later; cibuildwheel tests
+# it on each later version rather than rebuilding.  nanobind's stable ABI needs
+# 3.12, so cp311 still gets a version-specific wheel.  Set here rather than in
+# [tool.scikit-build] because the universal wheel must stay Pythonless.
+config-settings = { "wheel.py-api" = "cp312" }
+# Smoke-test each built wheel: confirm the compiled extension is present and
+# that accelerated recovery runs.  The smoke test needs only the wheel's own
+# dependencies, so there is no test-requires.
+test-command = "python {project}/test/smoke_test_accel.py"
+
+[tool.cibuildwheel.linux]
+archs = ["native"]
+
+[[tool.cibuildwheel.overrides]]
+# nanobind uses aligned new and delete, which need macOS 10.13.  10.14 matches the
+# last jaxlib release with macOS x86_64 wheels, so it excludes no one who could
+# otherwise install this package.
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.14" }
 
 [tool.mypy]
 # Deliberately ahead of requires-python.  numpy's stubs use PEP 695 "type"
