@@ -127,6 +127,7 @@ jobs:
         shell: bash
         run: >-
           extremal-python-dependencies pin-dependencies --inplace
+          "coheriq @ file:$PWD/$(echo coheriq/dist/*.whl)"
           "fulqrum @ file:$PWD/$(echo fulqrum/dist/*.whl)"
           "sbd-eigensolver @ file:$PWD/$(echo sbd-eigensolver-python/dist/*.whl)"
           "qiskit @ file:$PWD/$(echo qiskit/dist/*.whl)"
