@@ -57,8 +57,8 @@ def recover_configurations(
             Each array must be finite and hold one entry per spatial orbital.
         num_elec_a: The number of spin-up electrons in the system.
         num_elec_b: The number of spin-down electrons in the system.
-        rand_seed: A seed for controlling randomness. The ``sqd-hpc`` engine draws from a
-            different random stream, so a given seed produces different output under it.
+        rand_seed: A seed for controlling randomness. An acceleration engine may draw from a
+            different random stream, so a given seed can produce different output under it.
 
     Returns:
         A refined bitstring matrix and an updated probability array.
