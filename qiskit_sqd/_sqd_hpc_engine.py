@@ -18,8 +18,8 @@ the C++ implementation in qiskit-sqd-hpc) with coheriq, then materializes
 the engine.  The heavy lifting lives in the compiled :mod:`qiskit_sqd._accel`
 extension; this module only wires it into coheriq.
 
-Kept out of the package ``__init__`` so that importing ``qiskit_sqd`` has
-no side effect -- only loading this entry-point module registers the engine, and
+Kept out of the package ``__init__`` so that importing ``qiskit_sqd`` neither
+registers nor loads the engine -- only loading this entry-point module does, and
 only when coheriq loads it via ``coheriq.enable_engine("qiskit_sqd",
 "sqd-hpc")`` (or the ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable).
 
