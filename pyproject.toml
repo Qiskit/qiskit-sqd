@@ -1,6 +1,6 @@
 [build-system]
 requires = [
-  "scikit-build-core>=0.11",
+  "scikit-build-core>=1.0",
   "nanobind>=2.0",
 ]
 # A thin in-tree wrapper around scikit-build-core (tools/_sqd_build.py).  It adds
