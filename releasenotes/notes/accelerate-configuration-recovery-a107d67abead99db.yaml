@@ -7,12 +7,13 @@ features:
     marked as a candidate for acceleration, and the package ships a compiled
     ``sqd-hpc`` *engine* that reimplements it using the C++ code in
     `qiskit-sqd-hpc <https://github.com/Qiskit/qiskit-sqd-hpc>`__.
-    The engine is opt-in: activate it with
-    ``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` or by setting the
-    ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable, after which every
-    call to ``recover_configurations`` transparently uses the compiled
-    implementation.  Without activation, the pure-Python default is used. The
-    public API is unchanged.
+    The engine is opt-in: activate it by setting the
+    ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable, or by calling
+    ``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` before the first call
+    to ``recover_configurations``.  Every later call then uses the compiled
+    implementation.  Without activation, the pure-Python default is used.  The
+    public API is unchanged, but the engine draws from a different random
+    stream, so a given ``rand_seed`` produces different output under it.
 upgrade:
   - |
     Binary wheels are now published for Linux (x86_64 and aarch64,

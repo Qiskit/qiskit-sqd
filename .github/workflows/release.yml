@@ -31,8 +31,8 @@ jobs:
     name: Build universal (pure-Python) wheel
     runs-on: ubuntu-latest
     steps:
-      # No submodules needed: this wheel disables the compiled extension and
-      # relies on the pure-Python fallback in recover_configurations.
+      # No submodules needed: this wheel omits the compiled extension, and with
+      # it the sqd-hpc engine.
       - uses: actions/checkout@v7
       - name: Build py3-none-any wheel
         run: |
