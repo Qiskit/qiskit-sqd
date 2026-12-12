@@ -74,16 +74,32 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-# Re-export every hook scikit-build-core provides, so this module is a complete
-# PEP 517 backend; only the wheel-producing hooks (below) get different behavior.
+# The prepare_metadata_for_build_* hooks are deliberately absent.  PEP 517
+# requires a wheel's metadata to match theirs, and scikit-build-core's would
+# lack the entry points build_wheel adds.  Without them, frontends read the
+# metadata from the built wheel instead.
 #
 # NB: if scikit-build-core is missing (e.g. --no-build-isolation without the
 # build requires installed), pip reports "Cannot import '_sqd_build'" and
 # discards the underlying ModuleNotFoundError, so a nicer message here would not
 # reach the user.  Not worth the dead code.
-from scikit_build_core.build import *  # noqa: F403
 from scikit_build_core.build import build_editable as _build_editable
+from scikit_build_core.build import (
+    build_sdist,
+    get_requires_for_build_editable,
+    get_requires_for_build_sdist,
+    get_requires_for_build_wheel,
+)
 from scikit_build_core.build import build_wheel as _build_wheel
+
+__all__ = [
+    "build_editable",
+    "build_sdist",
+    "build_wheel",
+    "get_requires_for_build_editable",
+    "get_requires_for_build_sdist",
+    "get_requires_for_build_wheel",
+]
 
 #: Suffixes a compiled extension module may carry.  A ``STABLE_ABI`` nanobind
 #: module installs as e.g. ``_accel.abi3.so``, and a non-stable one as
