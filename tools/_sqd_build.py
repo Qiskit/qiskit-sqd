@@ -70,16 +70,9 @@ import csv
 import hashlib
 import io
 import json
+import tomllib
 import zipfile
 from pathlib import Path
-
-# tomllib is stdlib from Python 3.11; tomli is its backport, requested in
-# build-system.requires for older interpreters.  Drop both this block and that
-# requirement once the Python floor reaches 3.11.
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
 
 # Re-export every hook scikit-build-core provides, so this module is a complete
 # PEP 517 backend; only the wheel-producing hooks (below) get different behavior.
