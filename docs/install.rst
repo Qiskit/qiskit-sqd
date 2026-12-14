@@ -32,17 +32,25 @@ Install from PyPI
 The optional ``sbd`` and ``fulqrum`` extras, and the ``notebook-dependencies`` extra
 that includes them, are supported only on Linux and macOS.
 
+Where a binary wheel is available for your platform, ``pip`` installs it, and it includes the optional ``sqd-hpc`` acceleration engine.
+On other platforms, ``pip`` installs a pure-Python wheel without the engine.
+To see which engines your installation provides, run:
+
+.. code:: sh
+
+    python -c "import coheriq, qiskit_sqd; print(coheriq.available_engines(qiskit_sqd))"
+
 
 Install from source
 ^^^^^^^^^^^^^^^^^^^
 
 Install from source if you wish to develop in the repository or run the notebooks locally.
 
-The first step is to clone the ``qiskit-sqd`` repository.
+The first step is to clone the ``qiskit-sqd`` repository, including its submodule.
 
 .. code:: sh
 
-    git clone git@github.com:Qiskit/qiskit-sqd.git
+    git clone --recurse-submodules git@github.com:Qiskit/qiskit-sqd.git
 
 Next, upgrade pip and enter the repository.
 
@@ -59,6 +67,15 @@ Adjust the options below to suit your needs.
 .. code:: sh
 
     pip install tox notebook -e '.[notebook-dependencies,dev]'
+
+Installing from source compiles the C++ extension behind the ``sqd-hpc`` acceleration engine, so it needs a C++ compiler.
+To install without one, add ``-C wheel.cmake=false`` to the ``pip install`` command:
+
+.. code:: sh
+
+    pip install -C wheel.cmake=false -e .
+
+The package then lacks the ``sqd-hpc`` engine but is otherwise complete.
 
 If you installed the notebook dependencies, you can get started by running the notebooks in the docs.
 

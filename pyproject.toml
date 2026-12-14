@@ -152,8 +152,8 @@ description = "Compiled C++ acceleration for recover_configurations"
 
 [tool.scikit-build]
 # The extension (qiskit_sqd._accel) backs the opt-in sqd-hpc engine with C++ from
-# qiskit-sqd-hpc.  The pure-Python default never needs it, so a purelib wheel and
-# a source install without a compiler both work; see the override below.
+# qiskit-sqd-hpc.  The pure-Python default never needs it, so -C wheel.cmake=false
+# builds a working package without a compiler.
 minimum-version = "build-system.requires"
 build-dir = "build/{wheel_tag}"
 wheel.packages = ["qiskit_sqd"]
@@ -168,15 +168,6 @@ sdist.include = [
     "deps/qiskit-sqd-hpc/LICENSE.txt",
     "deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md",
 ]
-
-# If the CMake build fails, as it does without a C++ compiler, retry it as a
-# purelib build, which omits the extension and the sqd-hpc entry point with it.
-# This also catches a genuine compile error, so CI must not rely on the build
-# failing: the cibuildwheel smoke test and the engine tox environment both
-# enable sqd-hpc and fail without it.
-[[tool.scikit-build.overrides]]
-if.failed = true
-wheel.cmake = false
 
 [tool.cibuildwheel]
 # Each platform gets two wheels: a version-specific cp311 wheel, and a
