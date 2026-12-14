@@ -190,19 +190,21 @@ if.failed = true
 wheel.cmake = false
 
 [tool.cibuildwheel]
-# Build binary wheels for the supported CPython versions.  PyPy is not targeted,
-# and 32-bit targets are skipped.
+# Each platform gets two wheels: a version-specific cp311 wheel, and a
+# cp312-abi3 wheel for CPython 3.12 and later (nanobind's stable ABI needs 3.12).
+# cp313 and cp314 are listed only so that the abi3 wheel is smoke-tested on them:
+# cibuildwheel finds it already built and skips the build step.
 #
-# jaxlib publishes no musllinux wheels, and none for macOS x86_64 on Python 3.14,
-# so this package cannot be installed on those targets and no wheel is built.
+# wheel.py-api is set here rather than in [tool.scikit-build] because
+# scikit-build-core fails on it when building the universal wheel
+# (-C wheel.cmake=false).
 build = "cp311-* cp312-* cp313-* cp314-*"
+config-settings = { "wheel.py-api" = "cp312" }
+# PyPy and 32-bit targets are not supported.  jaxlib publishes no musllinux
+# wheels, and none for macOS x86_64 on Python 3.14, so this package cannot be
+# installed on those targets.
 skip = "*-win32 pp* *_i686 *-musllinux* cp314-macosx_x86_64"
 build-frontend = "build"
-# One abi3 wheel per platform serves CPython 3.12 and later; cibuildwheel tests
-# it on each later version rather than rebuilding.  nanobind's stable ABI needs
-# 3.12, so cp311 still gets a version-specific wheel.  Set here rather than in
-# [tool.scikit-build] because the universal wheel must stay Pythonless.
-config-settings = { "wheel.py-api" = "cp312" }
 # Smoke-test each built wheel: confirm the compiled extension is present and
 # that accelerated recovery runs.  The smoke test needs only the wheel's own
 # dependencies, so there is no test-requires.
