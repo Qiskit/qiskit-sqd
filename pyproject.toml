@@ -134,9 +134,10 @@ show_missing = true
 # engine, and enable_engine reports it as not found rather than failing to
 # import the extension.
 #
-# domain is the name passed to AccelerationDomain in _coheriq_domain.py.  It is
-# declared rather than derived, because the domain is built at runtime and an
-# engine may target a domain in another distribution.
+# domain names the entry-point group (coheriq.engines.<domain>), so it must
+# match the name passed to AccelerationDomain in _coheriq_domain.py.  The
+# backend does not import the package to check; the engine tox environment
+# fails on a mismatch.
 #
 # This table is named after this package because only tools/_sqd_build.py reads
 # its schema.  [tool.coheriq] would imply coheriq owns it, and would take a name
