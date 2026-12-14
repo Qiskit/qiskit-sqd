@@ -1,37 +1,33 @@
 ---
 features:
   - |
-    This package is now a `coheriq <https://github.com/Qiskit/coheriq>`__
-    *domain*:
-    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` is
-    marked as a candidate for acceleration, and the package ships a compiled
-    ``sqd-hpc`` *engine* that reimplements it using the C++ code in
-    `qiskit-sqd-hpc <https://github.com/Qiskit/qiskit-sqd-hpc>`__.
-    The engine is opt-in: activate it by setting the
-    ``QISKIT_SQD_ENGINE=sqd-hpc`` environment variable, or by calling
-    ``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` before the first call
-    to ``recover_configurations``.  Every later call then uses the compiled
-    implementation.  Without activation, the pure-Python default is used.  The
-    public API is unchanged, but the engine draws from a different random
-    stream, so a given ``rand_seed`` produces different output under it.
-upgrade:
+    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` has an
+    optional compiled implementation, based on the C++ code in
+    `qiskit-sqd-hpc <https://github.com/Qiskit/qiskit-sqd-hpc>`__.  It is off
+    by default.  To use it, set the environment variable
+    ``QISKIT_SQD_ENGINE=sqd-hpc``, or run the following before the first call
+    to ``recover_configurations``::
+
+      import coheriq
+      coheriq.enable_engine("qiskit_sqd", "sqd-hpc")
+
+    The compiled implementation uses a different random number generator, so a
+    given ``rand_seed`` produces different output than it does by default.
   - |
-    Binary wheels are now published for Linux (x86_64 and aarch64,
-    ``manylinux``), macOS (arm64, and x86_64 on Python 3.13 and earlier) and
-    Windows (x86_64), in addition to a universal pure-Python ``py3-none-any``
-    wheel.
-    ``pip`` automatically selects the most specific wheel for your platform,
-    falling back to the universal wheel where no binary wheel is available.
-  - |
-    The ``sqd-hpc`` engine requires the compiled extension, so it is available
-    from the binary wheels and from source builds.  Building from source needs a
-    C++ compiler, unless ``-C wheel.cmake=false`` is passed to build the
-    pure-Python package instead.  That package, like the universal
-    ``py3-none-any`` wheel, ships no compiled extension and does not advertise
-    the engine: ``coheriq.enable_engine("qiskit_sqd", "sqd-hpc")`` raises
-    ``CoheriqEngineNotFoundError`` there, and
-    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` uses
-    the pure-Python implementation.  To see which engines an installation
-    provides::
+    Binary wheels are now published for Linux (x86_64 and aarch64), macOS
+    (arm64, and x86_64 on Python 3.13 and earlier) and Windows (x86_64).  They
+    include the compiled implementation of
+    :func:`~qiskit_sqd.configuration_recovery.recover_configurations`.  On
+    other platforms, ``pip`` installs a pure-Python wheel without it, and
+    enabling it raises ``CoheriqEngineNotFoundError``.  To check whether your
+    installation includes it, look for ``sqd-hpc`` in the output of::
 
       python -c "import coheriq, qiskit_sqd; print(coheriq.available_engines(qiskit_sqd))"
+upgrade:
+  - |
+    Installing ``qiskit-sqd`` from source now compiles a C++ extension, so it
+    needs a C++ compiler.  To install from source without one, pass
+    ``-C wheel.cmake=false`` to ``pip install``.  The resulting package lacks
+    the compiled implementation of
+    :func:`~qiskit_sqd.configuration_recovery.recover_configurations` but is
+    otherwise complete.
