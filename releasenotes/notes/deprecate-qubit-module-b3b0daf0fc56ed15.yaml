@@ -1,0 +1,11 @@
+---
+deprecations:
+  - |
+    The :mod:`qiskit_sqd.qubit` module is deprecated and will be removed no
+    earlier than 1.1.0.  This covers
+    :func:`~qiskit_sqd.qubit.solve_qubit`,
+    :func:`~qiskit_sqd.qubit.project_operator_to_subspace`,
+    :func:`~qiskit_sqd.qubit.sort_and_remove_duplicates` and
+    :func:`~qiskit_sqd.qubit.matrix_elements_from_pauli`.
+    Use `qiskit-fulqrum <https://github.com/Qiskit/qiskit-fulqrum>`__ instead,
+    which supports generic qubit operators.

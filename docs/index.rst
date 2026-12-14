@@ -61,7 +61,7 @@ The ``max_dim`` argument of the same function bounds the dimension directly, by 
 Solvers
 """""""
 
-The projection and diagonalization steps are performed by a classical solver. We provide here two generic solvers, one for Fermionic systems and another for qubit systems. Other solvers that might be more efficient for specific systems can be interfaced by the users.
+The projection and diagonalization steps are performed by a classical solver. We provide here a generic solver for Fermionic systems. The qubit solver in :mod:`qiskit_sqd.qubit` is deprecated in favor of `qiskit-fulqrum <https://github.com/Qiskit/qiskit-fulqrum>`__. Other solvers that might be more efficient for specific systems can be interfaced by the users.
 
 Trim SQD
 """"""""

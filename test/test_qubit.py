@@ -26,6 +26,8 @@ from qiskit_sqd.qubit import (
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import eigsh
 
+pytestmark = pytest.mark.filterwarnings("ignore:.*qiskit_sqd.qubit.*:DeprecationWarning")
+
 
 class TestQubit(unittest.TestCase):
     def test_solve_qubit(self):
@@ -162,3 +164,22 @@ class TestQubit(unittest.TestCase):
 
             new_mat = sort_and_remove_duplicates(bs_mat)
             self.assertTrue((test_mat == new_mat).all())
+
+
+_BS_MAT = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=bool)
+
+
+@pytest.mark.filterwarnings("default::DeprecationWarning")
+@pytest.mark.parametrize(
+    "func, args, kwargs",
+    [
+        (solve_qubit, (_BS_MAT, SparsePauliOp("XX")), {"k": 1}),
+        (project_operator_to_subspace, (_BS_MAT, SparsePauliOp("XX")), {}),
+        (sort_and_remove_duplicates, (_BS_MAT,), {}),
+        (matrix_elements_from_pauli, (_BS_MAT, Pauli("XX")), {}),
+    ],
+)
+def test_deprecated(func, args, kwargs):
+    with pytest.warns(DeprecationWarning, match="qiskit_sqd.qubit") as record:
+        func(*args, **kwargs)
+    assert len(record) == 1
