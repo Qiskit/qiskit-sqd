@@ -1,4 +1,9 @@
 ---
 prelude: >
-  This is the first release under the new name, ``qiskit-sqd``.  It was
-  previously released as ``qiskit-addon-sqd``, whose final release is 0.15.0.
+  Qiskit SQD 1.0 is the first release under the new name, ``qiskit-sqd``.
+  The final release as ``qiskit-addon-sqd`` is 0.15.0.  This release adds a
+  compiled engine for ``recover_configurations`` and removes previously
+  deprecated functionality.  With 1.0, the public API is stable and will
+  not break before 2.0.  The exception is the deprecated
+  :mod:`qiskit_sqd.qubit` module, which is expected to be removed in a
+  future 1.x release.
