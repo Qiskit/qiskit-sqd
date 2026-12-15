@@ -11,7 +11,12 @@
 # that they have been altered from the originals.
 
 # Reminder: update the RST file in docs/apidocs when adding new interfaces.
-"""Functions for handling quantum samples."""
+"""Functions for handling quantum samples.
+
+.. deprecated:: 1.0.0
+   This module is deprecated and will be removed no earlier than v1.1.0.
+   Use `qiskit-fulqrum <https://github.com/Qiskit/qiskit-fulqrum>`__ instead.
+"""
 
 from typing import Any
 
@@ -20,12 +25,21 @@ import numpy as np
 from jax import Array, config, jit, vmap
 from numpy.typing import NDArray
 from qiskit.quantum_info import Pauli, SparsePauliOp
+from qiskit.utils.deprecation import deprecate_func
 from scipy.sparse import coo_matrix, spmatrix
 from scipy.sparse.linalg import eigsh
 
 config.update("jax_enable_x64", True)  # To deal with large integers
 
+_QUBIT_DEPRECATION = dict(
+    since="1.0.0",
+    package_name="qiskit-sqd",
+    removal_timeline="no earlier than v1.1.0",
+    additional_msg="Use qiskit-fulqrum (https://github.com/Qiskit/qiskit-fulqrum) instead.",
+)
 
+
+@deprecate_func(**_QUBIT_DEPRECATION)
 def solve_qubit(
     bitstring_matrix: np.ndarray,
     hamiltonian: SparsePauliOp,
@@ -63,10 +77,10 @@ def solve_qubit(
         raise ValueError("Bitstrings (rows) in bitstring_matrix must have length < 64.")
 
     # Projection requires the bitstring matrix be sorted in ascending order by their unsigned integer representation
-    bitstring_matrix = sort_and_remove_duplicates(bitstring_matrix)
+    bitstring_matrix = _sort_and_remove_duplicates(bitstring_matrix)
 
     # Get a sparse representation of the projected operator
-    ham_proj = project_operator_to_subspace(bitstring_matrix, hamiltonian, verbose=verbose)
+    ham_proj = _project_operator_to_subspace(bitstring_matrix, hamiltonian, verbose=verbose)
 
     if verbose:  # pragma: no cover
         print("Diagonalizing Hamiltonian in the subspace...")
@@ -75,6 +89,7 @@ def solve_qubit(
     return energies, eigenstates
 
 
+@deprecate_func(**_QUBIT_DEPRECATION)
 def project_operator_to_subspace(
     bitstring_matrix: np.ndarray,
     hamiltonian: SparsePauliOp,
@@ -135,7 +150,7 @@ def project_operator_to_subspace(
                 )
             )
 
-        matrix_elements, row_coords, col_coords = matrix_elements_from_pauli(
+        matrix_elements, row_coords, col_coords = _matrix_elements_from_pauli(
             bitstring_matrix, pauli
         )
 
@@ -144,6 +159,7 @@ def project_operator_to_subspace(
     return operator
 
 
+@deprecate_func(**_QUBIT_DEPRECATION)
 def sort_and_remove_duplicates(bitstring_matrix: np.ndarray) -> np.ndarray:
     """Sort a bitstring matrix and remove duplicate entries.
 
@@ -164,6 +180,7 @@ def sort_and_remove_duplicates(bitstring_matrix: np.ndarray) -> np.ndarray:
     return bitstring_matrix[indices, :]
 
 
+@deprecate_func(**_QUBIT_DEPRECATION)
 def matrix_elements_from_pauli(
     bitstring_matrix: np.ndarray, pauli: Pauli
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -298,3 +315,8 @@ def _int_conversion_from_bts_array(bit_array: np.ndarray) -> Any:
 
 
 _int_conversion_from_bts_matrix_vmap = jit(vmap(_int_conversion_from_bts_array, 0, 0))
+
+# Internal calls use the undecorated functions, so each public call warns only once.
+_sort_and_remove_duplicates = sort_and_remove_duplicates.__wrapped__
+_project_operator_to_subspace = project_operator_to_subspace.__wrapped__
+_matrix_elements_from_pauli = matrix_elements_from_pauli.__wrapped__

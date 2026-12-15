@@ -38,6 +38,8 @@ jobs:
             python-version: "3.14"
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
@@ -73,6 +75,12 @@ jobs:
       - name: Install tools from pypi
         run: |
           python -m pip install tox build 'extremal-python-dependencies<2'
+      - name: Build coheriq development wheel
+        run: |
+          git clone https://github.com/Qiskit/coheriq
+          cd coheriq
+          git rev-parse HEAD
+          python -m build --wheel
       - name: Build fulqrum development wheel
         shell: bash
         # fulqrum passes a bare `-fopenmp`, which Apple clang rejects, so this
@@ -119,6 +127,7 @@ jobs:
         shell: bash
         run: >-
           extremal-python-dependencies pin-dependencies --inplace
+          "coheriq @ file:$PWD/$(echo coheriq/dist/*.whl)"
           "fulqrum @ file:$PWD/$(echo fulqrum/dist/*.whl)"
           "sbd-eigensolver @ file:$PWD/$(echo sbd-eigensolver-python/dist/*.whl)"
           "qiskit @ file:$PWD/$(echo qiskit/dist/*.whl)"
@@ -149,4 +158,4 @@ jobs:
       - name: Test using tox environment
         shell: bash
         run: |
-          tox -e py,notebook,mpi
+          tox -e py,engine,purelib,notebook,mpi

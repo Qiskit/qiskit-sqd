@@ -1,6 +1,11 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = [
+  "scikit-build-core>=1.0",
+  "nanobind>=2.0",
+]
+# tools/_sqd_build.py wraps scikit-build-core; see [tool.qiskit-sqd] below.
+build-backend = "_sqd_build"
+backend-path = ["tools"]
 
 [project]
 name = "qiskit-sqd"
@@ -35,6 +40,7 @@ dependencies = [
     "jaxlib>=0.4.30",
     "jax>=0.4.30",
     "scipy>=1.14.1",
+    "coheriq>=0.2.0, <0.10",
 ]
 
 [project.optional-dependencies]
@@ -43,7 +49,7 @@ fulqrum = [
     "primme>=3.2.3",
 ]
 sbd = [
-    "sbd-eigensolver>=1.6.1",
+    "sbd-eigensolver>=1.7.3",
 ]
 dev = [
     "qiskit-sqd[test,nbtest,lint,docs]",
@@ -109,14 +115,89 @@ docs = [
 branch = true
 parallel = true
 
+# The coverage environment measures the installed package.  Map its
+# site-packages paths back onto the source tree, so that Coveralls can match
+# them to files in the repository.
+[tool.coverage.paths]
+qiskit_sqd = [
+  "qiskit_sqd/",
+  "*/site-packages/qiskit_sqd/",
+]
+
 [tool.coverage.report]
 fail_under = 75
 show_missing = true
 
-[tool.hatch.build.targets.wheel]
-only-include = [
-    "qiskit_sqd",
+# Engines this package can provide.  tools/_sqd_build.py turns each into a
+# coheriq.engines.<domain> entry point, but only in distributions that ship the
+# extension named by requires-extension.  So the universal wheel advertises no
+# engine, and enable_engine reports it as not found rather than failing to
+# import the extension.
+#
+# domain names the entry-point group (coheriq.engines.<domain>), so it must
+# match the name passed to AccelerationDomain in _coheriq_domain.py.  The
+# backend does not import the package to check; the engine tox environment
+# fails on a mismatch.
+#
+# This table is named after this package because only tools/_sqd_build.py reads
+# its schema.  [tool.coheriq] would imply coheriq owns it, and would take a name
+# coheriq should keep for its own, should this ever be generalized.
+[tool.qiskit-sqd]
+domain = "qiskit_sqd"
+
+[tool.qiskit-sqd.engines.sqd-hpc]
+target = "qiskit_sqd._sqd_hpc_engine"
+requires-extension = "_accel"
+description = "Compiled C++ acceleration for recover_configurations"
+
+[tool.scikit-build]
+# The extension (qiskit_sqd._accel) backs the opt-in sqd-hpc engine with C++ from
+# qiskit-sqd-hpc.  The pure-Python default never needs it, so -C wheel.cmake=false
+# builds a working package without a compiler.
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["qiskit_sqd"]
+
+# Ship only the parts of the qiskit-sqd-hpc submodule the extension builds
+# against, so source installs need no submodule fetch.  Exclude the rest:
+# scikit-build-core otherwise packs every file that is not gitignored,
+# including the submodule's vendored test and benchmark dependencies.
+sdist.exclude = ["deps/qiskit-sqd-hpc/**"]
+sdist.include = [
+    "deps/qiskit-sqd-hpc/include/**",
+    "deps/qiskit-sqd-hpc/LICENSE.txt",
+    "deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md",
 ]
+
+[tool.cibuildwheel]
+# Each platform gets two wheels: a version-specific cp311 wheel, and a
+# cp312-abi3 wheel for CPython 3.12 and later (nanobind's stable ABI needs 3.12).
+# cp313 and cp314 are listed only so that the abi3 wheel is smoke-tested on them:
+# cibuildwheel finds it already built and skips the build step.
+#
+# wheel.py-api is set here rather than in [tool.scikit-build] because
+# scikit-build-core fails on it when building the universal wheel
+# (-C wheel.cmake=false).
+build = "cp311-* cp312-* cp313-* cp314-*"
+config-settings = { "wheel.py-api" = "cp312" }
+# PyPy and 32-bit targets are not supported.  jaxlib publishes no musllinux
+# wheels, and none for macOS x86_64 on Python 3.14, so this package cannot be
+# installed on those targets.
+skip = "*-win32 pp* *_i686 *-musllinux* cp314-macosx_x86_64"
+build-frontend = "build"
+# Confirm each built wheel ships a working extension.  The smoke test needs only
+# the wheel's own dependencies, so there is no test-requires.
+test-command = "python {project}/test/smoke_test_accel.py"
+
+[tool.cibuildwheel.linux]
+archs = ["native"]
+
+[[tool.cibuildwheel.overrides]]
+# nanobind uses aligned new and delete, which need macOS 10.13.  10.14 matches the
+# last jaxlib release with macOS x86_64 wheels, so it excludes no one who could
+# otherwise install this package.
+select = "*-macosx_x86_64"
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.14" }
 
 [tool.mypy]
 # Deliberately ahead of requires-python.  numpy's stubs use PEP 695 "type"

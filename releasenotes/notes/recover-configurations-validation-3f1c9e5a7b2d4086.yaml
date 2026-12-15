@@ -1,0 +1,30 @@
+---
+upgrade:
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
+    validates its inputs and raises :class:`ValueError` on any that it cannot
+    handle correctly. Previously, such inputs gave a wrong result, NaN, or an
+    exception of another type. In particular, ``probabilities`` must now be
+    finite, non-negative, and not all zero. Negative probabilities were
+    previously replaced by their absolute values. ``num_elec_a`` and
+    ``num_elec_b`` must now be integers, and raise :class:`TypeError`
+    otherwise.
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
+    raises :class:`ValueError` when ``avg_occupancies`` could not correct
+    every possible bitstring. That is the case for a spin with fewer orbitals
+    of positive occupancy than electrons, or more orbitals of occupancy at
+    least 1 than electrons. Occupancies in [0, 1] that sum to the number of
+    electrons, such as those of an SCI state, never raise this. Previously,
+    a bitstring that could not be corrected kept the wrong Hamming weight.
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
+    returns a ``bool`` matrix of shape ``(0, 2 * N)`` for an empty
+    ``bitstring_matrix`` with ``2 * N`` columns. Previously it returned a
+    ``float`` array of shape ``(0,)``.
+fixes:
+  - |
+    :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
+    gives the correct result for a ``bitstring_matrix`` of ``0``/``1``
+    integers, by converting it to ``bool``. Previously, the integers were
+    used as indices rather than as a mask.
