@@ -180,6 +180,8 @@ _BS_MAT = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=bool)
     ],
 )
 def test_deprecated(func, args, kwargs):
-    with pytest.warns(DeprecationWarning, match="qiskit_sqd.qubit") as record:
+    with pytest.warns(DeprecationWarning) as record:
         func(*args, **kwargs)
-    assert len(record) == 1
+    # Dependencies may raise their own deprecation warnings, e.g. scipy's spmatrix.
+    ours = [w for w in record if "qiskit_sqd.qubit" in str(w.message)]
+    assert len(ours) == 1
