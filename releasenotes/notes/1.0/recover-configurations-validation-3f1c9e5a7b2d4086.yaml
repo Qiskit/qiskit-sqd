@@ -7,8 +7,8 @@ upgrade:
     exception of another type. In particular, ``probabilities`` must now be
     finite, non-negative, and not all zero. Negative probabilities were
     previously replaced by their absolute values. ``num_elec_a`` and
-    ``num_elec_b`` must now be integers, and raise :class:`TypeError`
-    otherwise.
+    ``num_elec_b`` must now be integers; other types raise
+    :class:`TypeError`.
   - |
     :func:`qiskit_sqd.configuration_recovery.recover_configurations` now
     raises :class:`ValueError` when ``avg_occupancies`` could not correct
