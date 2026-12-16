@@ -13,7 +13,8 @@ version = "1.0.0"
 readme = "README.md"
 description = "Classically postprocess noisy quantum samples to yield more accurate energy estimations"
 license = "Apache-2.0"
-license-files = ["LICENSE.txt", "deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md"]
+# tools/_sqd_build.py appends each engine's license-files; see [tool.qiskit-sqd].
+license-files = ["LICENSE.txt"]
 classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
@@ -134,6 +135,10 @@ show_missing = true
 # engine, and enable_engine reports it as not found rather than failing to
 # import the extension.
 #
+# An engine's license-files are appended to project.license-files in the same
+# distributions only.  These are notices for code compiled into the extension,
+# and the universal wheel builds without the submodule that holds them.
+#
 # domain names the entry-point group (coheriq.engines.<domain>), so it must
 # match the name passed to AccelerationDomain in _coheriq_domain.py.  The
 # backend does not import the package to check; the engine tox environment
@@ -148,6 +153,7 @@ domain = "qiskit_sqd"
 [tool.qiskit-sqd.engines.sqd-hpc]
 target = "qiskit_sqd._sqd_hpc_engine"
 requires-extension = "_accel"
+license-files = ["deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md"]
 description = "Compiled C++ acceleration for recover_configurations"
 
 [tool.scikit-build]
