@@ -40,6 +40,15 @@ in ``[tool.qiskit-sqd]`` and *added* here, rather than declared in
 ``[project.entry-points]`` and stripped; that is the direction a future
 standardised mechanism could express.
 
+An engine may also declare ``license-files``: notices for third-party code
+compiled into its extension.  They are appended to the distribution's license
+files, ``License-File`` metadata included, on the same condition as the entry
+point.  ``license-files`` is extendable in the same sense, so the static
+``[project]`` value keeps only what every distribution ships.  Declaring the
+notices there instead would put them in the universal wheel, which contains none
+of that code.  It would also break the universal build, which runs without the
+submodule that holds them, because every listed pattern must match a file.
+
 Alongside the entry points, the outcome is recorded in the installed
 ``.dist-info`` as ``sqd_engine_build_info.json``, readable with
 ``importlib.metadata.distribution(...).read_text("sqd_engine_build_info.json")``.
@@ -143,6 +152,12 @@ def _check(decl):
             raise ValueError(
                 f"[tool.qiskit-sqd.engines.{engine}] has no 'target' module to import"
             )
+        files = spec.get("license-files", [])
+        if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
+            raise ValueError(
+                f"[tool.qiskit-sqd.engines.{engine}] 'license-files' must be a list of "
+                "glob patterns"
+            )
 
 
 def _ships_extension(names, stem):
@@ -203,6 +218,40 @@ def _build_info(decl, provided, absent):
             for engine, spec in sorted({**provided, **absent}.items())
         },
     }
+
+
+def _license_files(engines, source_dir="."):
+    """Source-relative paths of the license files that ``engines`` declare.
+
+    As with ``project.license-files``, a pattern that matches nothing is an
+    error.  Otherwise a wheel built where the notices are missing, such as a
+    checkout without submodules, would ship the extension without them.
+    """
+    root = Path(source_dir)
+    paths = set()
+    for engine, spec in engines.items():
+        for pattern in spec.get("license-files", []):
+            matched = [p for p in root.glob(pattern) if p.is_file()]
+            if not matched:
+                raise FileNotFoundError(
+                    f"[tool.qiskit-sqd.engines.{engine}] license-files pattern "
+                    f"{pattern!r} matched no file; is the submodule checked out?"
+                )
+            paths.update(p.relative_to(root).as_posix() for p in matched)
+    return sorted(paths)
+
+
+def _metadata_with_license_files(metadata, paths):
+    """Core metadata ``metadata`` with a ``License-File`` header for each of ``paths``.
+
+    The header block ends at the first blank line, after which comes the long
+    description, so new headers go before it.
+    """
+    head, sep, body = metadata.partition("\n\n")
+    lines = head.split("\n")
+    have = {line.partition(":")[2].strip() for line in lines if line.startswith("License-File:")}
+    lines += [f"License-File: {path}" for path in paths if path not in have]
+    return "\n".join(lines) + sep + body
 
 
 def _record_row(path, data):
@@ -268,6 +317,15 @@ def _declare_engines(wheel_directory, name):
             json.dumps(_build_info(decl, provided, absent), indent=2) + "\n"
         ).encode(),
     }
+    licenses = _license_files(provided)
+    if licenses:
+        metadata_path = f"{dist_info}/METADATA"
+        with zipfile.ZipFile(wheel) as zf:
+            metadata = zf.read(metadata_path).decode()
+        updates[metadata_path] = _metadata_with_license_files(metadata, licenses).encode()
+        for path in licenses:
+            updates[f"{dist_info}/licenses/{path}"] = Path(path).read_bytes()
+
     drop = set()
     new_ep = _entry_points_txt(existing, group, provided)
     if new_ep.strip():
@@ -278,6 +336,8 @@ def _declare_engines(wheel_directory, name):
     _rewrite(wheel, updates, drop)
     if provided:
         print(f"*** {name}: provides coheriq engines {sorted(provided)}")
+    if licenses:
+        print(f"*** {name}: ships engine license files {licenses}")
     if absent:
         print(f"*** {name}: no compiled extension for {sorted(absent)}; not advertised")
     return name
