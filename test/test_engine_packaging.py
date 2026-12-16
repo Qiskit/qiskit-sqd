@@ -27,6 +27,7 @@ DOMAIN = "qiskit_sqd"
 ENGINE = "sqd-hpc"
 GROUP = f"coheriq.engines.{DOMAIN}"
 EXTENSION_SUFFIXES = (".so", ".pyd", ".dylib")
+NOTICES = "deps/qiskit-sqd-hpc/THIRD_PARTY_NOTICES.md"
 
 
 def _distribution():
@@ -80,6 +81,18 @@ class TestEnginePackaging(unittest.TestCase):
             self.skipTest("this installation does not provide the sqd-hpc engine")
         (ep,) = (ep for ep in entry_points(group=GROUP) if ep.name == ENGINE)
         self.assertEqual(ep.value, "qiskit_sqd._sqd_hpc_engine")
+
+    def test_notices_present_exactly_when_extension_is(self):
+        """The extension's third-party notices ship with it, and only with it."""
+        dist = _distribution()
+        if dist is None:
+            self.skipTest("qiskit-sqd is not installed as a distribution")
+        if dist.files is None:
+            self.skipTest("this installation does not record a file list")
+        declared = set(dist.metadata.get_all("License-File") or [])
+        shipped = any(f.as_posix().endswith(f".dist-info/licenses/{NOTICES}") for f in dist.files)
+        self.assertEqual(NOTICES in declared, _accel_shipped(dist))
+        self.assertEqual(shipped, _accel_shipped(dist))
 
     def test_build_info_agrees_with_the_entry_points(self):
         """``sqd_engine_build_info.json`` records the same availability."""
