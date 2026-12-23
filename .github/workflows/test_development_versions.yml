@@ -40,6 +40,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
+      # The checkout above gives the pinned submodule commit; this job tests
+      # against qiskit-sqd-hpc's default branch instead.
+      - name: Check out qiskit-sqd-hpc development version
+        run: |
+          cd deps/qiskit-sqd-hpc
+          git fetch --depth=1 origin HEAD
+          git checkout FETCH_HEAD
+          git rev-parse HEAD
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
