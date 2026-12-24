@@ -1,0 +1,5 @@
+---
+features:
+  - |
+    Added :func:`~qiskit_addon_sqd.configuration_recovery.recover_configurations_single_species`,
+    which performs configuration recovery on bitstrings representing a single particle species.

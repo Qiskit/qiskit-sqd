@@ -33,7 +33,7 @@ def recover_configurations(
     num_elec_b: int,
     rand_seed: np.random.Generator | int | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Refine bitstrings based on average orbital occupancy and a target hamming weight.
+    """Refine bitstrings based on average orbital occupancy and a target hamming weight for each spin species.
 
     This function refines each bit in isolation in an attempt to transform the Hilbert space
     represented by the input ``bitstring_matrix`` into a space closer to that which supports
@@ -53,7 +53,7 @@ def recover_configurations(
             The entries must be finite and non-negative, and must not all be zero.
         avg_occupancies: A length-2 tuple of arrays holding the mean occupancy of the spin-up
             and spin-down orbitals, respectively. The occupancies should be formatted as:
-            ``(array([occ_a_0, ..., occ_a_N]), array([occ_b_0, ..., occ_b_N]))``.
+            ``(array([occ_a_0, ..., occ_a_{N-1}]), array([occ_b_0, ..., occ_b_{N-1}]))``
             Each array must be finite and hold one entry per spatial orbital.
         num_elec_a: The number of spin-up electrons in the system.
         num_elec_b: The number of spin-down electrons in the system.
@@ -164,11 +164,137 @@ def _recover_configurations(
     corrected_dict: defaultdict[str, float] = defaultdict(float)
     occs_array = np.flip(avg_occupancies).flatten()
     for bitstring, freq in zip(bitstring_matrix, probabilities, strict=True):
-        bs_corrected = _bipartite_bitstring_correcting(
+        bs_corrected = _bitstring_correcting(
             bitstring,
             occs_array,
-            num_elec_a,
-            num_elec_b,
+            [num_elec_b, num_elec_a],
+            rng=rng,
+        )
+        bs_str = "".join("1" if bit else "0" for bit in bs_corrected)
+        corrected_dict[bs_str] += freq
+    bs_mat_out = np.array([[bit == "1" for bit in bs] for bs in corrected_dict])
+    freqs_out = np.array([f for f in corrected_dict.values()])
+    freqs_out = np.abs(freqs_out) / np.sum(np.abs(freqs_out))
+
+    return bs_mat_out, freqs_out
+
+
+def recover_configurations_single_species(
+    bitstring_matrix: np.ndarray,
+    probabilities: Sequence[float] | np.ndarray,
+    avg_occupancies: np.ndarray,
+    num_particles: int,
+    rand_seed: np.random.Generator | int | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Refine bitstrings based on average orbital occupancy and a target hamming weight for a single species.
+
+    This function refines each bit in isolation in an attempt to transform the Hilbert space
+    represented by the input ``bitstring_matrix`` into a space closer to that which supports
+    the ground state.
+
+    .. note::
+
+        This function makes the assumption that ``avg_occupancies[i]`` lines up with
+        bit ``i`` counted from the right of each bitstring. Equivalently, ``avg_occupancies[N-1-i]``
+        lines up with bit ``i`` counted from the left where ``N`` is the number of orbitals.
+
+    Args:
+        bitstring_matrix: A 2D array of bit values such that each row represents a single
+            bitstring. An array of a non-``bool`` dtype, such as ``0``/``1`` integers, is
+            converted to ``bool``.
+        probabilities: A 1D array specifying a probability distribution over the bitstrings
+        avg_occupancies: A 1D array holding the mean occupancy of each orbital. The occupancies
+            should be formatted as: ``array([occ_0, ..., occ_{N-1}])``
+        num_particles: The number of particles in the system.
+        rand_seed: A seed for controlling randomness
+
+    Returns:
+        A refined bitstring matrix and an updated probability array.
+
+    Raises:
+        TypeError: The number of particles must be an integer.
+        ValueError: The number of particles must be non-negative.
+        ValueError: ``bitstring_matrix`` must be 2D, with a nonzero number of columns.
+        ValueError: The number of particles must not exceed the number of orbitals.
+        ValueError: The number of elements in ``probabilities`` must equal the number of rows in ``bitstring_matrix``.
+        ValueError: ``probabilities`` must be finite, non-negative, and not all zero.
+        ValueError: ``avg_occupancies`` must be a finite array with one entry per orbital.
+        ValueError: ``avg_occupancies`` cannot correct every bitstring: fewer orbitals than
+            particles have positive occupancy, or more orbitals than particles have
+            occupancy at least 1. Occupancies in [0, 1] that sum to the number of
+            particles never raise this.
+
+    References:
+        [1]: J. Robledo-Moreno, et al., `Chemistry Beyond Exact Solutions on a Quantum-Centric Supercomputer <https://arxiv.org/abs/2405.05068>`_,
+             arXiv:2405.05068 [quant-ph].
+    """
+    rng = np.random.default_rng(rand_seed)
+
+    # Validation
+    try:
+        num_particles = operator.index(num_particles)
+    except TypeError:
+        raise TypeError(
+            f"The number of particles must be an integer, not {type(num_particles).__name__}."
+        ) from None
+    if num_particles < 0:
+        raise ValueError("The number of particles must be specified as a non-negative integer.")
+
+    bitstring_matrix = np.asarray(bitstring_matrix, dtype=bool)
+    if bitstring_matrix.ndim != 2 or bitstring_matrix.shape[1] == 0:
+        raise ValueError(
+            "The bitstring matrix must be a 2D array with a nonzero number of columns, "
+            f"not shape {bitstring_matrix.shape}."
+        )
+    norb = bitstring_matrix.shape[1]
+    if num_particles > norb:
+        raise ValueError(
+            f"The number of particles ({num_particles}) must not exceed "
+            f"the number of orbitals ({norb})."
+        )
+
+    probabilities = np.asarray(probabilities, dtype=float)
+    if probabilities.shape != (bitstring_matrix.shape[0],):
+        raise ValueError(
+            "The number of elements in the probabilities array must match the number of rows in the bitstring matrix."
+        )
+    if not np.all(np.isfinite(probabilities)) or np.any(probabilities < 0):
+        raise ValueError("The probabilities must be finite and non-negative.")
+    if probabilities.size and not np.any(probabilities):
+        raise ValueError("The probabilities must not all be zero.")
+
+    avg_occupancies = np.asarray(avg_occupancies, dtype=float)
+    if avg_occupancies.shape != (norb,):
+        raise ValueError(
+            f"avg_occupancies must have shape ({norb},), matching "
+            f"the bitstring width, not {avg_occupancies.shape}."
+        )
+    if not np.all(np.isfinite(avg_occupancies)):
+        raise ValueError("The occupancies must be finite.")
+
+    # A bit's weight for adding a particle is zero exactly when its occupancy is at
+    # most 0, and for removing one exactly when it is at least 1. These bounds let
+    # every bitstring reach num_particles, whatever its weight.
+    if (
+        np.count_nonzero(avg_occupancies > 0) < num_particles
+        or np.count_nonzero(avg_occupancies >= 1) > num_particles
+    ):
+        raise ValueError(
+            f"The occupancies cannot correct every bitstring to {num_particles} "
+            f"particles: at least {num_particles} must be positive, and at most {num_particles} "
+            "may be 1 or more."
+        )
+
+    if bitstring_matrix.shape[0] == 0:
+        return np.empty((0, norb), dtype=bool), np.empty(0)
+
+    corrected_dict: defaultdict[str, float] = defaultdict(float)
+    occs_array = np.flip(avg_occupancies)
+    for bitstring, freq in zip(bitstring_matrix, probabilities, strict=True):
+        bs_corrected = _bitstring_correcting(
+            bitstring,
+            occs_array,
+            [num_particles],
             rng=rng,
         )
         bs_str = "".join("1" if bit else "0" for bit in bs_corrected)
@@ -230,20 +356,20 @@ def _p_flip_1_to_0(ratio_exp: float, occ: float, eps: float = 0.01) -> float:  #
     return _p_flip_0_to_1(1 - ratio_exp, 1 - occ, eps)
 
 
-def _bipartite_bitstring_correcting(
+def _bitstring_correcting(
     bit_array: np.ndarray,
     avg_occupancies: np.ndarray,
-    hamming_right: int,
-    hamming_left: int,
+    hamming_weights: Sequence[int],
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """Use occupancy information and target hamming weight to correct a bitstring.
+    """Use occupancy information and target hamming weight(s) to correct a bitstring.
 
     Args:
         bit_array: A 1D array of ``bool`` representations of bit values
         avg_occupancies: A 1D array containing the mean occupancy of each orbital.
-        hamming_right: The target hamming weight used for the right half of the bitstring
-        hamming_left: The target hamming weight used for the left half of the bitstring
+        hamming_weights: A 1D array containing the target hamming weight(s). In the
+            case of a 2 particle system, the target hamming weight of the left half
+            of the bitstring comes first.
         rng: A random number generator
 
     Returns:
@@ -253,106 +379,70 @@ def _bipartite_bitstring_correcting(
     # This function must not mutate the input arrays.
     bit_array = bit_array.copy()
 
-    # The number of bits should be even
     num_bits = bit_array.shape[0]
-    partition_size = num_bits // 2
+    num_species = len(hamming_weights)
 
-    # Get the probability of flipping each bit, separated into LEFT and RIGHT subsystems,
-    # based on the avg occupancy of each bit and the target hamming weight
-    probs_left = np.zeros(partition_size)
-    probs_right = np.zeros(partition_size)
-    for i in range(partition_size):
-        if bit_array[i]:
-            probs_left[i] = _p_flip_1_to_0(hamming_left / partition_size, avg_occupancies[i], 0.01)
-        else:
-            probs_left[i] = _p_flip_0_to_1(hamming_left / partition_size, avg_occupancies[i], 0.01)
+    partition_size = num_bits // num_species
 
-        if bit_array[i + partition_size]:
-            probs_right[i] = _p_flip_1_to_0(
-                hamming_right / partition_size, avg_occupancies[i + partition_size], 0.01
-            )
-        else:
-            probs_right[i] = _p_flip_0_to_1(
-                hamming_right / partition_size, avg_occupancies[i + partition_size], 0.01
-            )
-    # Force probabilities to be beween 0 and 1, which can fail due to floating point precision
-    probs_left = np.minimum(1, np.maximum(0, probs_left))
-    probs_right = np.minimum(1, np.maximum(0, probs_right))
+    # Get the probability of flipping each bit based on the avg occupancy of each bit and the target hamming weight
+    probs_table = np.zeros((num_species, partition_size))
+    offset = 0
+    for s in range(num_species):
+        for i in range(partition_size):
+            if bit_array[i + offset]:
+                probs_table[s][i] = _p_flip_1_to_0(
+                    hamming_weights[s] / partition_size, avg_occupancies[i + offset], 0.01
+                )
+            else:
+                probs_table[s][i] = _p_flip_0_to_1(
+                    hamming_weights[s] / partition_size, avg_occupancies[i + offset], 0.01
+                )
 
-    ######################## Handle LEFT bits ########################
-    # Get difference between # of 1s and expected # of 1s in LEFT bits
-    n_left = np.sum(bit_array[:partition_size])
-    n_diff = n_left - hamming_left
-    # The caller has checked that enough bits needing a flip have nonzero weight, so the
-    # sum is positive. A half that needs no flip may have all weights zero (#274).
-    if n_diff != 0:
-        probs_left /= np.sum(probs_left)
+        # Force probabilities to be beween 0 and 1, which can fail due to floating point precision
+        probs_table[s] = np.minimum(1, np.maximum(0, probs_table[s]))
+        offset += partition_size
 
-        # Too many electrons in LEFT bits
-        if n_diff > 0:
-            indices_occupied = np.where(bit_array[:partition_size])[0]
-            # Get the probabilities that each 1 should be flipped to 0
-            p_choice = probs_left[bit_array[:partition_size]] / np.sum(
-                probs_left[bit_array[:partition_size]]
-            )
-            # Correct the hamming by probabilistically flipping some bits to flip to 0
-            indices_to_flip = rng.choice(
-                indices_occupied, size=round(n_diff), replace=False, p=p_choice
-            )
-            bit_array[:partition_size][indices_to_flip] = False
+    ######################## Handle bits starting with left then right ########################
+    start_idx = 0
+    end_idx = partition_size
+    for s in range(num_species):
+        # Get difference between # of 1s and expected # of 1s
+        n = np.sum(bit_array[start_idx:end_idx])
+        n_diff = n - hamming_weights[s]
 
-        # too few electrons in LEFT bits
-        if n_diff < 0:
-            indices_empty = np.where(np.logical_not(bit_array[:partition_size]))[0]
-            # Get the probabilities that each 0 should be flipped to 1
-            p_choice = probs_left[np.logical_not(bit_array[:partition_size])] / np.sum(
-                probs_left[np.logical_not(bit_array[:partition_size])]
-            )
-            # Correct the hamming by probabilistically flipping some bits to flip to 1
-            indices_to_flip = rng.choice(
-                indices_empty, size=round(np.abs(n_diff)), replace=False, p=p_choice
-            )
-            bit_array[:partition_size][indices_to_flip] = np.logical_not(
-                bit_array[:partition_size][indices_to_flip]
-            )
+        if n_diff != 0:
+            # Normalize
+            probs_table[s] /= np.sum(probs_table[s])
 
-    ######################## Handle RIGHT bits ########################
-    # Get difference between # of 1s and expected # of 1s in RIGHT bits
-    n_right = np.sum(bit_array[partition_size:])
-    n_diff = n_right - hamming_right
-    # The caller has checked that enough bits needing a flip have nonzero weight, so the
-    # sum is positive. A half that needs no flip may have all weights zero (#274).
-    if n_diff != 0:
-        probs_right /= np.sum(probs_right)
+            # Too many electrons
+            if n_diff > 0:
+                indices_occupied = np.where(bit_array[start_idx:end_idx])[0]
+                # Get the probabilities that each 1 should be flipped to 0
+                p_choice = probs_table[s][bit_array[start_idx:end_idx]] / np.sum(
+                    probs_table[s][bit_array[start_idx:end_idx]]
+                )
+                # Correct the hamming by probabilistically flipping some bits to flip to 0
+                indices_to_flip = rng.choice(
+                    indices_occupied, size=round(n_diff), replace=False, p=p_choice
+                )
+                bit_array[start_idx:end_idx][indices_to_flip] = False
 
-        # too many electrons in RIGHT bits
-        if n_diff > 0:
-            indices_occupied = np.where(bit_array[partition_size:])[0]
-            # Get the probabilities that each 1 should be flipped to 0
-            p_choice = probs_right[bit_array[partition_size:]] / np.sum(
-                probs_right[bit_array[partition_size:]]
-            )
-            # Correct the hamming by probabilistically flipping some bits to flip to 0
-            indices_to_flip = rng.choice(
-                indices_occupied, size=round(n_diff), replace=False, p=p_choice
-            )
-            bit_array[partition_size:][indices_to_flip] = np.logical_not(
-                bit_array[partition_size:][indices_to_flip]
-            )
+            # Too few electrons
+            if n_diff < 0:
+                indices_empty = np.where(np.logical_not(bit_array[start_idx:end_idx]))[0]
+                # Get the probabilities that each 0 should be flipped to 1
+                p_choice = probs_table[s][np.logical_not(bit_array[start_idx:end_idx])] / np.sum(
+                    probs_table[s][np.logical_not(bit_array[start_idx:end_idx])]
+                )
+                # Correct the hamming by probabilistically flipping some bits to flip to 1
+                indices_to_flip = rng.choice(
+                    indices_empty, size=round(np.abs(n_diff)), replace=False, p=p_choice
+                )
+                bit_array[start_idx:end_idx][indices_to_flip] = np.logical_not(
+                    bit_array[start_idx:end_idx][indices_to_flip]
+                )
 
-        # too few electrons in RIGHT bits
-        if n_diff < 0:
-            indices_empty = np.where(np.logical_not(bit_array[partition_size:]))[0]
-            # Get the probabilities that each 1 should be flipped to 0
-            p_choice = probs_right[np.logical_not(bit_array[partition_size:])] / np.sum(
-                probs_right[np.logical_not(bit_array[partition_size:])]
-            )
-            # Correct the hamming by probabilistically flipping some bits to flip to 1
-            indices_to_flip = rng.choice(
-                indices_empty, size=round(np.abs(n_diff)), replace=False, p=p_choice
-            )
-            bit_array[partition_size:][indices_to_flip] = np.logical_not(
-                bit_array[partition_size:][indices_to_flip]
-            )
+        start_idx += partition_size
+        end_idx += partition_size
 
     return bit_array
