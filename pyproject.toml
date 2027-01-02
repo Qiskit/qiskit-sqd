@@ -80,7 +80,7 @@ style = [
 ]
 lint = [
     "qiskit-sqd[style]",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     # tools/notebook_execution_counts.py. nbqa does not depend on nbformat, so nothing
     # else in this environment provides it. 5.5.0 is the first release carrying
     # nbformat.warnings, which that script silences.
